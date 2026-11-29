@@ -349,7 +349,10 @@ class ChromePool:
             # Resolve geoip if requested
             exit_ip = None
             if geoip:
-                timezone, locale, exit_ip = maybe_resolve_geoip(True, proxy, timezone, locale, extra_args)
+                # Blocking network lookup: run it off the event loop so other clients' CDP traffic keeps flowing
+                timezone, locale, exit_ip = await asyncio.to_thread(
+                    maybe_resolve_geoip, True, proxy, timezone, locale, extra_args
+                )
 
             # Build Chrome args via shared logic
             fp_extra = [f"--fingerprint={actual_seed}"]

@@ -1018,6 +1018,9 @@ b3 = pw.chromium.connect_over_cdp(
     "http://localhost:9222?fingerprint=33333"
     "&proxy=http://proxy:8080&geoip=true"
 )
+
+# No proxy: geoip=true uses the machine's own public IP
+b4 = pw.chromium.connect_over_cdp("http://localhost:9222?fingerprint=44444&geoip=true")
 ```
 
 Supported query params: `fingerprint`, `timezone`, `locale`, `platform`, `platform-version`, `gpu-vendor`, `hardware-concurrency`, `device-memory`, `screen-width`, `screen-height`, `proxy`, `geoip`. Same seed reuses the same process (first connection's params win). No seed = shared default process (backward compatible).
@@ -1426,7 +1429,8 @@ Issues and PRs welcome. If something isn't working, [open an issue](https://gith
 - [@pujitha24](https://github.com/pujitha24) — cloakserve WebSocket heartbeat for vanished clients
 - [@w21180239](https://github.com/w21180239) — Playwright-compatible `context.close(reason=...)`
 - [@alkaz-nodemaven](https://github.com/alkaz-nodemaven) — GeoIP private proxy address fix
-- [@mvanhorn](https://github.com/mvanhorn) — Python `build_launch_options()` for your own Playwright instance
+- [@mvanhorn](https://github.com/mvanhorn) — Python `build_launch_options()` for your own Playwright instance, cloakserve headed mode fix
+- [@adityaanikam](https://github.com/adityaanikam) — cloakserve GeoIP without a proxy
 
 ## Star History
 
