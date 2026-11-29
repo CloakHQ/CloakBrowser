@@ -1,4 +1,6 @@
-"""Tests for license exit-code -> message surfacing (license_error_message)."""
+"""Tests for license exit-code -> message surfacing (license_error_message),
+the exit-77 key-shape note, and the launch/guard plumbing that feeds the key
+to it."""
 
 import json
 
@@ -6,8 +8,10 @@ import pytest
 
 from cloakbrowser import CloakBrowserLicenseError
 from cloakbrowser.license import (
+    LICENSE_STATUS_FILE_ENV,
     license_error_for_code,
     license_error_message,
+    license_key_shape_warning,
     mint_denial_file,
     read_denial_file,
 )
@@ -366,3 +370,105 @@ def test_guard_passthrough_on_pre_open_page_without_denial(tmp_path):
     with pytest.raises(RuntimeError) as ei:
         page.goto("https://example.com")
     assert ei.value is original
+
+
+# ── exit 77 key-shape note ──
+# A key truncated in transit looks exactly like a server-side refusal: the
+# binary only reports exit 77, and the wrapper says "check your key". Naming
+# the key's length is safe (no key material) and makes the most common
+# mistake — a truncated paste — obvious at a glance.
+
+_SHORT_KEY = "cb_" + "a" * 30   # 33 characters
+_GOOD_KEY = "cb_" + "a" * 32    # 35 characters, the real shape
+
+
+def test_key_shape_warning_flags_short_key():
+    warning = license_key_shape_warning(_SHORT_KEY)
+    assert warning is not None
+    assert f"{len(_SHORT_KEY)} characters" in warning
+    assert "35" in warning
+    assert "truncated copy" in warning
+
+
+def test_key_shape_warning_accepts_expected_length():
+    assert license_key_shape_warning(_GOOD_KEY) is None
+
+
+def test_key_shape_warning_ignores_non_key_values():
+    assert license_key_shape_warning(None) is None
+    assert license_key_shape_warning("") is None
+    assert license_key_shape_warning("your-key-here") is None
+
+
+def test_exit_77_message_names_the_key_length():
+    err = license_error_for_code(77, license_key=_SHORT_KEY)
+    assert err is not None
+    assert "invalid, expired, or missing" in str(err)   # the stock advice stays
+    assert f"{len(_SHORT_KEY)} characters" in str(err)
+    assert "truncated copy" in str(err)
+
+
+def test_exit_77_message_unchanged_for_expected_length():
+    err = license_error_for_code(77, license_key=_GOOD_KEY)
+    assert err is not None
+    assert "Note:" not in str(err)
+
+
+def test_exit_77_without_key_adds_no_note():
+    err = license_error_for_code(77)
+    assert err is not None
+    assert "Note:" not in str(err)
+
+
+def test_exit_76_message_never_mentions_key_shape():
+    """A seat-limit refusal is not a key problem; keep its message clean."""
+    err = license_error_for_code(76, license_key=_SHORT_KEY)
+    assert err is not None
+    assert "session limit" in str(err)
+    assert "characters" not in str(err)
+
+
+def test_license_error_from_launch_text_77_uses_env_key():
+    """The launch-failure path: the key comes from the child env the wrapper
+    injected, and a short key adds the length note."""
+    from cloakbrowser.browser import license_error_from
+    opts = {"env": {"CLOAKBROWSER_LICENSE_KEY": _SHORT_KEY}}
+    err = license_error_from(RuntimeError(_launch_text(77)), opts)
+    assert err is not None
+    assert f"{len(_SHORT_KEY)} characters" in str(err)
+
+
+def test_license_error_from_denial_file_77_resolves_key(monkeypatch, tmp_path):
+    """The post-handshake file path: no key in the launch options, so the
+    standard resolution (env var / default file) supplies it."""
+    from cloakbrowser.browser import license_error_from
+    denial = tmp_path / "d.json"
+    denial.write_text(json.dumps(77))
+    monkeypatch.setattr(
+        "cloakbrowser.browser.resolve_license_key", lambda k=None: _SHORT_KEY
+    )
+    opts = {"env": {LICENSE_STATUS_FILE_ENV: str(denial)}}
+    err = license_error_from(
+        RuntimeError("Target page, context or browser has been closed"), opts
+    )
+    assert err is not None
+    assert "truncated copy" in str(err)
+
+
+def test_license_error_from_non_license_exit_unchanged():
+    """A genuine crash is never relabelled, with or without a key in play."""
+    from cloakbrowser.browser import license_error_from
+    exc = RuntimeError(_launch_text(1))
+    assert license_error_from(exc, {"env": {"CLOAKBROWSER_LICENSE_KEY": _SHORT_KEY}}) is None
+
+
+def test_license_error_from_unknown_exit_code_still_checks_denial_file(tmp_path):
+    """An exit code we don't own must not mask a denial file: the two signals
+    can disagree if a post-handshake denial raced a genuine crash."""
+    from cloakbrowser.browser import license_error_from
+    denial = tmp_path / "d.json"
+    denial.write_text(json.dumps(76))
+    opts = {"env": {LICENSE_STATUS_FILE_ENV: str(denial)}}
+    err = license_error_from(RuntimeError(_launch_text(1)), opts)
+    assert err is not None
+    assert "session limit" in str(err)

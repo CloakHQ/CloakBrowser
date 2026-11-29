@@ -35,8 +35,9 @@ from .license import (
     CloakBrowserLicenseError,
     build_launch_env,
     license_error_for_code,
-    license_error_message,
+    license_key_shape_warning,
     mint_denial_file,
+    parse_exit_code,
     read_denial_file,
     resolve_license_key,
 )
@@ -98,11 +99,17 @@ def license_error_from(
     writes the same code there), like the JS and .NET wrappers. Returns None for
     any other failure so a genuine crash propagates unchanged.
     """
-    msg = license_error_message(str(exc))
-    if msg is not None:
-        return CloakBrowserLicenseError(msg)
+    key = _license_key_best_effort(launch_options)
+    code = parse_exit_code(str(exc))
+    if code is not None:
+        lic = license_error_for_code(code, license_key=key)
+        # A code we don't own (a genuine crash) falls through to the denial
+        # file, as before: the two signals can disagree if a post-handshake
+        # denial raced a real crash.
+        if lic is not None:
+            return lic
     denial_path = _denial_path_from(launch_options) if launch_options else None
-    return _denial_license_error(denial_path) if denial_path else None
+    return _denial_license_error(denial_path, license_key=key) if denial_path else None
 
 
 # Factory methods whose return value is itself a handle the user drives (a page
@@ -142,10 +149,14 @@ class _Guarded:
         return self._fn(*args, **kwargs)
 
 
-def _denial_license_error(denial_path: str) -> CloakBrowserLicenseError | None:
+def _denial_license_error(
+    denial_path: str, *, license_key: str | None = None
+) -> CloakBrowserLicenseError | None:
     """Read the denial file and map it to a license error, or None."""
     code = read_denial_file(denial_path)
-    return license_error_for_code(code) if code is not None else None
+    if code is None:
+        return None
+    return license_error_for_code(code, license_key=license_key)
 
 
 def _guardable_method_names(target: Any) -> list[str]:
@@ -169,7 +180,9 @@ def _guardable_method_names(target: Any) -> list[str]:
     return names
 
 
-def _install_license_guard(target: Any, denial_path: str) -> None:
+def _install_license_guard(
+    target: Any, denial_path: str, *, license_key: str | None = None
+) -> None:
     """Guard every public method of *target* (a browser, context, or page) so a
     post-handshake license denial surfaces as CloakBrowserLicenseError on the
     user's first failing call — whichever method that is.
@@ -192,7 +205,7 @@ def _install_license_guard(target: Any, denial_path: str) -> None:
                 try:
                     result = original(*args, **kwargs)
                 except Exception as exc:
-                    lic = _denial_license_error(denial_path)
+                    lic = _denial_license_error(denial_path, license_key=license_key)
                     if lic is not None:
                         raise lic from exc
                     raise
@@ -201,11 +214,11 @@ def _install_license_guard(target: Any, denial_path: str) -> None:
                 # serving (blank) responses for ~1s before it exits. Check after
                 # every call so the denial surfaces on the first call that runs
                 # once the file exists, not only after the process has died.
-                lic = _denial_license_error(denial_path)
+                lic = _denial_license_error(denial_path, license_key=license_key)
                 if lic is not None:
                     raise lic
                 if deep and result is not None:
-                    _install_license_guard(result, denial_path)
+                    _install_license_guard(result, denial_path, license_key=license_key)
                 return result
             return guarded
 
@@ -218,7 +231,9 @@ def _install_license_guard(target: Any, denial_path: str) -> None:
         setattr(target, name, _Guarded(make(original, deep)))
 
 
-def _install_license_guard_async(target: Any, denial_path: str) -> None:
+def _install_license_guard_async(
+    target: Any, denial_path: str, *, license_key: str | None = None
+) -> None:
     """Async variant of :func:`_install_license_guard`. Only coroutine methods
     are wrapped — sync helpers (``is_closed``, ``on`` …) never do a CDP round
     trip and can't raise the disconnect error, and awaiting them would break.
@@ -234,17 +249,17 @@ def _install_license_guard_async(target: Any, denial_path: str) -> None:
                 try:
                     result = await original(*args, **kwargs)
                 except Exception as exc:
-                    lic = _denial_license_error(denial_path)
+                    lic = _denial_license_error(denial_path, license_key=license_key)
                     if lic is not None:
                         raise lic from exc
                     raise
                 # See the sync variant: a denial can land while calls still
                 # succeed, so check the file after every call, not just on error.
-                lic = _denial_license_error(denial_path)
+                lic = _denial_license_error(denial_path, license_key=license_key)
                 if lic is not None:
                     raise lic
                 if deep and result is not None:
-                    _install_license_guard_async(result, denial_path)
+                    _install_license_guard_async(result, denial_path, license_key=license_key)
                 return result
             return guarded
 
@@ -427,7 +442,9 @@ def build_launch_options(
 
     # The binary writes its license exit code here on a denial; guard_browser()
     # reads the path back from the env.
-    denial_path = mint_denial_file() if resolve_license_key(license_key) else None
+    resolved_key = resolve_license_key(license_key)
+    _warn_on_key_shape(resolved_key)
+    denial_path = mint_denial_file() if resolved_key else None
     launch_env = build_launch_env(
         license_key, user_env=kwargs.pop("env", None), status_file=denial_path
     )
@@ -448,6 +465,38 @@ def _denial_path_from(launch_options: dict[str, Any]) -> str | None:
     return (launch_options.get("env") or {}).get(LICENSE_STATUS_FILE_ENV)
 
 
+def _license_key_best_effort(launch_options: dict[str, Any] | None) -> str | None:
+    """The license key in play, for license-error detail only.
+
+    The options dict only carries the key when the wrapper injected it into the
+    child env (param or custom-file sources); otherwise fall back to the standard
+    resolution (env var, default file). Best effort — this must never affect the
+    error itself, so any problem yields None.
+    """
+    try:
+        env = (launch_options or {}).get("env") or {}
+        key = env.get("CLOAKBROWSER_LICENSE_KEY")
+        if key:
+            return key
+        return resolve_license_key()
+    except Exception:
+        return None
+
+
+def _warn_on_key_shape(license_key: str | None) -> None:
+    """Log a warning when the key cannot be a CloakBrowser key.
+
+    Called before every launch: a truncated key would otherwise only surface as
+    the binary's opaque exit 77, which is easy to mistake for a server outage.
+    """
+    try:
+        warning = license_key_shape_warning(license_key)
+    except Exception:
+        return
+    if warning:
+        logger.warning("CloakBrowser license key looks wrong: %s", warning)
+
+
 def guard_browser(browser: Any, launch_options: dict[str, Any]) -> None:
     """Make a license denial on a sync Browser you launched yourself raise
     CloakBrowserLicenseError (e.g. "session limit reached") instead of a bare
@@ -457,7 +506,9 @@ def guard_browser(browser: Any, launch_options: dict[str, Any]) -> None:
     denial_path = _denial_path_from(launch_options)
     if denial_path:
         browser._cloak_denial_path = denial_path
-        _install_license_guard(browser, denial_path)
+        key = _license_key_best_effort(launch_options)
+        browser._cloak_license_key = key
+        _install_license_guard(browser, denial_path, license_key=key)
 
 
 def guard_browser_async(browser: Any, launch_options: dict[str, Any]) -> None:
@@ -465,7 +516,9 @@ def guard_browser_async(browser: Any, launch_options: dict[str, Any]) -> None:
     denial_path = _denial_path_from(launch_options)
     if denial_path:
         browser._cloak_denial_path = denial_path
-        _install_license_guard_async(browser, denial_path)
+        key = _license_key_best_effort(launch_options)
+        browser._cloak_license_key = key
+        _install_license_guard_async(browser, denial_path, license_key=key)
 
 
 def license_denial(obj: Any) -> CloakBrowserLicenseError | None:
@@ -476,7 +529,10 @@ def license_denial(obj: Any) -> CloakBrowserLicenseError | None:
     (sync or async). Safe to call repeatedly.
     """
     denial_path = getattr(obj, "_cloak_denial_path", None)
-    return _denial_license_error(denial_path) if denial_path else None
+    if not denial_path:
+        return None
+    key = getattr(obj, "_cloak_license_key", None)
+    return _denial_license_error(denial_path, license_key=key)
 
 
 def humanize_browser(
@@ -893,9 +949,11 @@ def launch_persistent_context(
     denial_path = _denial_path_from(launch_options)
     if denial_path:
         context._cloak_denial_path = denial_path  # for license_denial()
-        _install_license_guard(context, denial_path)
+        key = _license_key_best_effort(launch_options)
+        context._cloak_license_key = key
+        _install_license_guard(context, denial_path, license_key=key)
         for _pg in context.pages:
-            _install_license_guard(_pg, denial_path)
+            _install_license_guard(_pg, denial_path, license_key=key)
 
     return context
 
@@ -1045,9 +1103,11 @@ async def launch_persistent_context_async(
     denial_path = _denial_path_from(launch_options)
     if denial_path:
         context._cloak_denial_path = denial_path  # for license_denial(); Manager reads it too
-        _install_license_guard_async(context, denial_path)
+        key = _license_key_best_effort(launch_options)
+        context._cloak_license_key = key
+        _install_license_guard_async(context, denial_path, license_key=key)
         for _pg in context.pages:
-            _install_license_guard_async(_pg, denial_path)
+            _install_license_guard_async(_pg, denial_path, license_key=key)
 
     return context
 

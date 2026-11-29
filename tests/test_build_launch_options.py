@@ -83,17 +83,60 @@ def test_build_launch_options_threads_suppress_maximize():
     assert "--start-maximized" not in opts["args"]
 
 
+def test_build_launch_options_warns_on_truncated_key(caplog):
+    """A key one character short is called out before launch, so the opaque
+    exit 77 that follows is not mistaken for a server problem."""
+    from cloakbrowser.browser import build_launch_options
+
+    short = "cb_" + "a" * 30
+    with (
+        patch("cloakbrowser.browser.ensure_binary", return_value="/fake/chrome"),
+        patch("cloakbrowser.browser.build_launch_env", return_value=None),
+        patch("cloakbrowser.browser._maybe_warn_windows_fonts"),
+        patch("cloakbrowser.browser.resolve_license_key", return_value=short),
+        caplog.at_level("WARNING", logger="cloakbrowser"),
+    ):
+        build_launch_options(license_key=short, stealth_args=False)
+
+    assert any("looks wrong" in r.getMessage() for r in caplog.records)
+
+
 def test_guard_browser_installs_guard_from_options_env():
     """guard_browser reads the denial path build_launch_options put in env."""
     from cloakbrowser.browser import guard_browser
     from cloakbrowser.license import LICENSE_STATUS_FILE_ENV
 
     browser = MagicMock()
-    with patch("cloakbrowser.browser._install_license_guard") as mock_guard:
+    with (
+        patch("cloakbrowser.browser._install_license_guard") as mock_guard,
+        patch("cloakbrowser.browser.resolve_license_key", return_value=None),
+    ):
         guard_browser(browser, {"env": {LICENSE_STATUS_FILE_ENV: "/tmp/d.json"}})
 
-    mock_guard.assert_called_once_with(browser, "/tmp/d.json")
+    mock_guard.assert_called_once_with(browser, "/tmp/d.json", license_key=None)
     assert browser._cloak_denial_path == "/tmp/d.json"
+    assert browser._cloak_license_key is None
+
+
+def test_guard_browser_threads_injected_key_to_guard():
+    """The key the wrapper injected into the child env is passed to the guard,
+    so an exit 77 can say how long the key in play is."""
+    from cloakbrowser.browser import guard_browser
+    from cloakbrowser.license import LICENSE_STATUS_FILE_ENV
+
+    browser = MagicMock()
+    with patch("cloakbrowser.browser._install_license_guard") as mock_guard:
+        guard_browser(browser, {
+            "env": {
+                LICENSE_STATUS_FILE_ENV: "/tmp/d.json",
+                "CLOAKBROWSER_LICENSE_KEY": "cb_injected",
+            }
+        })
+
+    mock_guard.assert_called_once_with(
+        browser, "/tmp/d.json", license_key="cb_injected"
+    )
+    assert browser._cloak_license_key == "cb_injected"
 
 
 def test_guard_browser_async_uses_async_guard():
@@ -101,10 +144,13 @@ def test_guard_browser_async_uses_async_guard():
     from cloakbrowser.license import LICENSE_STATUS_FILE_ENV
 
     browser = MagicMock()
-    with patch("cloakbrowser.browser._install_license_guard_async") as mock_guard:
+    with (
+        patch("cloakbrowser.browser._install_license_guard_async") as mock_guard,
+        patch("cloakbrowser.browser.resolve_license_key", return_value=None),
+    ):
         guard_browser_async(browser, {"env": {LICENSE_STATUS_FILE_ENV: "/tmp/d.json"}})
 
-    mock_guard.assert_called_once_with(browser, "/tmp/d.json")
+    mock_guard.assert_called_once_with(browser, "/tmp/d.json", license_key=None)
 
 
 def test_license_error_maps_launch_failure():

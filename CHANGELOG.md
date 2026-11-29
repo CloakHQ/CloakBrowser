@@ -8,6 +8,7 @@ Changes are tagged: **[wrapper]** for Python/JS wrapper, **[binary]** for Chromi
 
 ## [Unreleased]
 
+- **[wrapper]** An exit 77 ("license key is invalid") now names how long the key in play is when it does not have the expected `cb_` + 32-character shape, and a launch logs a warning for such a key. A key truncated while being copied is otherwise indistinguishable from a server-side refusal — both end in the same "check your key" message — and the length is safe to report (it leaks no key material). Python
 - **[wrapper]** `cloakserve`: `geoip=true` now works without a proxy and sets the timezone and locale from the machine's public IP (#658)
 - **[wrapper]** `cloakserve`: the GeoIP lookup runs off the event loop, so other connected clients no longer stall while a `geoip=true` launch resolves its timezone and locale
 - **[wrapper]** `cloakserve --headless=false` now runs headed. The flag was also forwarded to Chrome, which treats any `--headless` switch as headless, so no window opened on the display (#651)

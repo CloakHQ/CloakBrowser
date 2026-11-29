@@ -133,20 +133,29 @@ _LICENSE_EXIT_MESSAGES = {
 _EXIT_CODE_RE = re.compile(r"process did exit:\s*exitCode=(\d+)")
 
 
+def parse_exit_code(error_text: str) -> int | None:
+    """The process exit code Playwright recorded in a launch-failure message, or None.
+
+    ``license_error_message`` maps code -> message; callers that need the code
+    itself (to add key-specific detail to a 77, for instance) use this.
+    """
+    match = _EXIT_CODE_RE.search(error_text or "")
+    if not match:
+        return None
+    try:
+        return int(match.group(1))
+    except ValueError:
+        return None
+
+
 def license_error_message(error_text: str) -> str | None:
     """Map a launch-failure message to a license reason, or None.
 
     Returns the human message when the browser process exited with a known
     license exit code, else None so a genuine crash propagates unchanged.
     """
-    match = _EXIT_CODE_RE.search(error_text or "")
-    if not match:
-        return None
-    try:
-        exit_code = int(match.group(1))
-    except ValueError:
-        return None
-    return _LICENSE_EXIT_MESSAGES.get(exit_code)
+    code = parse_exit_code(error_text)
+    return _LICENSE_EXIT_MESSAGES.get(code) if code is not None else None
 
 
 # Env var the wrapper uses to tell the Pro binary where to record a license
@@ -159,16 +168,29 @@ def license_error_message(error_text: str) -> str | None:
 LICENSE_STATUS_FILE_ENV = "CLOAKBROWSER_LICENSE_STATUS_FILE"
 
 
-def license_error_for_code(code: int) -> CloakBrowserLicenseError | None:
+def license_error_for_code(
+    code: int, *, license_key: str | None = None
+) -> CloakBrowserLicenseError | None:
     """Map a raw license exit code (76-79) to a CloakBrowserLicenseError.
 
     Returns None for any code that is not a known license denial, so a genuine
     crash is never mislabelled. Companion to ``license_error_message`` (which
     parses the code out of a launch-failure string); this takes the integer
     directly, for the post-handshake file-based path.
+
+    With *license_key*, an exit 77 adds one sentence when the key cannot be a
+    CloakBrowser key (see ``license_key_shape_warning``). A truncated paste is
+    otherwise indistinguishable from a server-side refusal: both end in the
+    same "check your key" message and the same exit 77.
     """
     msg = _LICENSE_EXIT_MESSAGES.get(code)
-    return CloakBrowserLicenseError(msg) if msg is not None else None
+    if msg is None:
+        return None
+    if code == 77:
+        hint = license_key_shape_warning(license_key)
+        if hint:
+            msg = f"{msg} Note: {hint}."
+    return CloakBrowserLicenseError(msg)
 
 
 # Once a denial has been observed for a per-launch path, remember it. The read
@@ -302,8 +324,37 @@ def resolve_license_key(license_key: str | None = None) -> str | None:
 
 
 _KEY_RE = re.compile(r"cb_[A-Za-z0-9_-]+")
+# A license key is "cb_" plus 32 characters. The regex above deliberately stays
+# loose (future key formats, and claim codes are validated elsewhere); the
+# length is what tells a truncated paste apart from a real key.
+_KEY_EXPECTED_LEN = 3 + 32
 CLAIM_CODE_RE = re.compile(r"[A-Za-z0-9_-]{20,128}")  # the server's format
 CLAIM_MAX_AGE = 7 * 86400
+
+
+def license_key_shape_warning(license_key: str | None) -> str | None:
+    """A sentence for a key that cannot be a CloakBrowser key, else None.
+
+    The Pro binary only reports exit 77 for a bad key, which the wrapper renders
+    as "check your key". A key truncated in transit (a copy-paste or a typo in a
+    script's copy) produces exactly the same exit, so the message gives the user
+    nothing to compare against. The length is safe to report (it leaks no key
+    material) and immediately exposes the most common mistake.
+
+    Only keys that already look like keys (``cb_`` prefix) are checked, so a
+    placeholder like "your-key-here" is left to validation to judge.
+    """
+    if not license_key:
+        return None
+    key = license_key.strip()
+    if not _KEY_RE.fullmatch(key):
+        return None
+    if len(key) == _KEY_EXPECTED_LEN:
+        return None
+    return (
+        f"the key in play has {len(key)} characters, but CloakBrowser keys are "
+        f"{_KEY_EXPECTED_LEN} (cb_ + 32 characters) — check for a truncated copy"
+    )
 
 
 def _write_private(path: Path, text: str) -> None:

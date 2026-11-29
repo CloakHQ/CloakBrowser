@@ -382,14 +382,15 @@ def test_persistent_context_humanizes_before_the_license_guard(_mock_geoip, _moc
          patch("cloakbrowser.browser.mint_denial_file", return_value="/tmp/denial"), \
          patch("cloakbrowser.browser.resolve_license_key", return_value="cb_test"), \
          patch("cloakbrowser.browser._install_license_guard",
-               side_effect=lambda *a: order.append("guard")), \
+               side_effect=lambda *a, **k: order.append(("guard", k.get("license_key")))), \
          patch("cloakbrowser.human.patch_context",
                side_effect=lambda *a: order.append("humanize")):
         from cloakbrowser.browser import launch_persistent_context
         launch_persistent_context("/tmp/profile", humanize=True, license_key="cb_test")
 
     # one guard call for the context plus one per already-open page
-    assert order[0] == "humanize" and set(order[1:]) == {"guard"}, order
+    assert order[0] == "humanize", order
+    assert all(step == "guard" and key == "cb_test" for step, key in order[1:]), order
 
 
 @pytest.mark.asyncio
@@ -404,11 +405,12 @@ async def test_persistent_context_async_humanizes_before_the_license_guard(_mock
          patch("cloakbrowser.browser.mint_denial_file", return_value="/tmp/denial"), \
          patch("cloakbrowser.browser.resolve_license_key", return_value="cb_test"), \
          patch("cloakbrowser.browser._install_license_guard_async",
-               side_effect=lambda *a: order.append("guard")), \
+               side_effect=lambda *a, **k: order.append(("guard", k.get("license_key")))), \
          patch("cloakbrowser.human.patch_context_async",
                side_effect=lambda *a: order.append("humanize")):
         from cloakbrowser.browser import launch_persistent_context_async
         await launch_persistent_context_async("/tmp/profile", humanize=True, license_key="cb_test")
 
     # one guard call for the context plus one per already-open page
-    assert order[0] == "humanize" and set(order[1:]) == {"guard"}, order
+    assert order[0] == "humanize", order
+    assert all(step == "guard" and key == "cb_test" for step, key in order[1:]), order
