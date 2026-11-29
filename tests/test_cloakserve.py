@@ -654,6 +654,22 @@ class TestConnectionTracking:
         asyncio.run(run())
 
     @patch("subprocess.Popen")
+    def test_geoip_resolves_without_a_proxy(self, mock_popen):
+        async def run():
+            mock_popen.return_value = MagicMock(pid=12345, **{"poll.return_value": None})
+            pool = self._make_pool()
+            resolved = ("Asia/Kolkata", "en-IN", None)
+            with patch.object(pool, "_wait_for_cdp", return_value=True), patch.object(
+                _mod, "maybe_resolve_geoip", return_value=resolved
+            ) as resolve:
+                await pool.get_or_launch("seed1", geoip=True)
+
+            resolve.assert_called_once_with(True, None, None, None, None)
+            assert "--fingerprint-timezone=Asia/Kolkata" in mock_popen.call_args.args[0]
+
+        asyncio.run(run())
+
+    @patch("subprocess.Popen")
     def test_launch_without_connections_schedules_idle_cleanup(self, mock_popen):
         async def run():
             mock_proc = MagicMock()

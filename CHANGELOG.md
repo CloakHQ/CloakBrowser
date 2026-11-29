@@ -8,6 +8,7 @@ Changes are tagged: **[wrapper]** for Python/JS wrapper, **[binary]** for Chromi
 
 ## [Unreleased]
 
+- **[wrapper]** `cloakserve`: `geoip=true` now works without a proxy and sets the timezone and locale from the machine's public IP (#658)
 - **[docker]** The Docker image ships Node.js 24 LTS instead of Node.js 20 (end of life). The JS wrapper still supports Node `^20.19.0 || >=22.12.0`.
 
 ## [0.7.3] — 2026-11-20
