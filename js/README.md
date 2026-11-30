@@ -11,7 +11,7 @@
 
 Drop-in Playwright/Puppeteer replacement. Same API, same code — just swap the import. **3 lines of code, 30 seconds to unblock.**
 
-- **87 source-level C++ patches** — canvas, WebGL, audio, fonts, GPU, screen, WebRTC, network timing, automation signals
+- **108 source-level C++ patches** — canvas, WebGL, audio, fonts, GPU, screen, WebRTC, network timing, automation signals
 - **0.9 reCAPTCHA v3 score** — human-level, server-verified
 - **Passes Cloudflare Turnstile**, FingerprintJS, BrowserScan — tested against 50+ detection sites
 - **`npm install cloakbrowser`** — binary auto-downloads, auto-updates, zero config
@@ -229,11 +229,11 @@ const page = await browser.newPage();
 
 | Platform | Binary | Status |
 |---|---|---|
-| Linux x86_64 | Chromium 156 (87 patches) | ✅ |
-| Linux arm64 (RPi, Graviton) | Chromium 156 (87 patches) | ✅ |
-| macOS arm64 (Apple Silicon) | Chromium 156 (87 patches) | ✅ |
-| macOS x86_64 (Intel) | Chromium 156 (87 patches) | ✅ |
-| Windows x86_64 | Chromium 156 (87 patches) | ✅ |
+| Linux x86_64 | Chromium 158 (108 patches) | ✅ |
+| Linux arm64 (RPi, Graviton) | Chromium 158 (108 patches) | ✅ |
+| macOS arm64 (Apple Silicon) | Chromium 158 (108 patches) | ✅ |
+| macOS x86_64 (Intel) | Chromium 158 (108 patches) | ✅ |
+| Windows x86_64 | Chromium 158 (108 patches) | ✅ |
 
 Free and Pro keys get the same build; Pro raises the number of concurrent sessions.
 
@@ -243,7 +243,7 @@ The wrappers (Python, JS, .NET) are MIT, free forever. The latest binary is **fr
 
 Anti-bot systems change every week and an older binary quietly degrades. The latest build is the one that keeps passing. **Try it free, then upgrade when you're running for real.**
 
-- **Free, latest build (Chromium 156)** — the newest binary, the exact one that stays [green against live detection](#test-results). Free with your email, one concurrent session. Just launch (the first run asks), run `npx cloakbrowser login`, or [grab your key](https://cloakbrowser.dev/free), then point it at the site that's been blocking you.
+- **Free, latest build (Chromium 158)** — the newest binary, the exact one that stays [green against live detection](#test-results). Free with your email, one concurrent session. Just launch (the first run asks), run `npx cloakbrowser login`, or [grab your key](https://cloakbrowser.dev/free), then point it at the site that's been blocking you.
 - **Pro** — when it's part of production scraping, QA, monitoring, or automation: scale to **5, 20, 200, 2,000, or more concurrent sessions**, always first on the newest patches, with hands-on support. Linux, Windows, macOS. **[See plans and pricing →](https://cloakbrowser.dev)**
 
 Get a key and activate it:

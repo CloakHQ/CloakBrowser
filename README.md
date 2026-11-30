@@ -36,7 +36,7 @@ Drop-in Playwright/Puppeteer replacement for Python and JavaScript.<br>
 Same API, same code — just swap the import. <strong>3 lines of code, 30 seconds to unblock.</strong>
 </p>
 
-- **87 source-level C++ patches** — canvas, WebGL, audio, fonts, GPU, screen, WebRTC, network timing, automation signals, CDP input behavior
+- **108 source-level C++ patches** — canvas, WebGL, audio, fonts, GPU, screen, WebRTC, network timing, automation signals, CDP input behavior
 - **`humanize=True`** — human-like mouse curves, keyboard timing, and scroll patterns. One flag, behavioral detection passes
 - **Pro: 0.9 reCAPTCHA v3 score** — human-level, server-verified
 - **Passes Cloudflare Turnstile**, FingerprintJS, BrowserScan — tested against 50+ detection sites
@@ -152,12 +152,12 @@ page.goto("https://example.com")
 
 ---
 
-## Latest: v0.7.3 — 87 source-level stealth patches (Chromium 156.0.8078.47.8)
+## Latest: v0.7.3 — 108 source-level stealth patches (Chromium 158.0.8127.36.1)
 
-- **CloakBrowser Pro Stable** — Chromium `156.0.8078.47.8` on Linux x64 and Linux ARM64, `156.0.8078.47.7` on Windows x64, and `156.0.8078.47.1` on macOS (Apple Silicon and Intel). Set a `license_key` (`licenseKey` in JS) or the `CLOAKBROWSER_LICENSE_KEY` env var and the wrapper fetches the latest Stable build for your platform automatically. See [CloakBrowser Pro](#cloakbrowser-pro)
+- **CloakBrowser Pro Stable** — Chromium `158.0.8127.36.1` on every platform: Linux x64 and Linux ARM64, Windows x64, and macOS (Apple Silicon and Intel). Set a `license_key` (`licenseKey` in JS) or the `CLOAKBROWSER_LICENSE_KEY` env var and the wrapper fetches the latest Stable build for your platform automatically. See [CloakBrowser Pro](#cloakbrowser-pro)
 - **.NET 8 / C# client** — CloakBrowser now ships as a NuGet package (`CloakBrowser`), mirroring the Python and JS wrappers.
-- **Chromium 156 upgrade** — rebased the full patch set onto Chromium 156 on every platform
-- **87 fingerprint patches** — rendering consistency improvements across Linux and Windows, corrected GPU/display/graphics parameters to match stock Chrome profiles
+- **Chromium 158 upgrade** — rebased the full patch set onto Chromium 158 on every platform
+- **108 fingerprint patches** — rendering consistency improvements across Linux and Windows, corrected GPU/display/graphics parameters to match stock Chrome profiles
 - **Windows native GPU passthrough** — real hardware values pass through directly instead of being spoofed, matching real browser behavior
 - **HTTP proxy inline credentials** — new network-layer support for proxies with inline authentication
 - **`extension_paths`** — load Chrome extensions in all launch functions
@@ -188,7 +188,7 @@ CloakBrowser doesn't solve CAPTCHAs — it prevents them from appearing. No CAPT
 
 Anti-bot systems change every week and an older binary quietly degrades. The latest build is the one that keeps passing. **Try it free, then upgrade when you're running for real.**
 
-- **Free, latest build (Chromium 156)** — the newest binary, the exact one that stays [green against live detection](#test-results). Free with your email, one concurrent session. Just launch (the first run asks), run `cloakbrowser login`, or [grab your key](https://cloakbrowser.dev/free), then throw it at your hardest target.
+- **Free, latest build (Chromium 158)** — the newest binary, the exact one that stays [green against live detection](#test-results). Free with your email, one concurrent session. Just launch (the first run asks), run `cloakbrowser login`, or [grab your key](https://cloakbrowser.dev/free), then throw it at your hardest target.
 - **Pro** — when it's part of production scraping, QA, monitoring, or automation: scale to **5, 20, 200, 2,000, or more concurrent sessions**, always first on the newest patches, with hands-on support. Linux, Windows, macOS. **[See plans and pricing →](https://cloakbrowser.dev)**
 
 ```bash
@@ -217,7 +217,7 @@ It's also the fastest way to try the browser without writing any code: download,
 
 ## Test Results
 
-All tests verified against live detection services. Results below are for the latest Pro/current build unless noted. Last tested: Nov 2026 (Chromium 156).
+All tests verified against live detection services. Results below are for the latest Pro/current build unless noted. Last tested: Dec 2026 (Chromium 158).
 
 | Detection Service | Stock Playwright | CloakBrowser | Notes |
 |---|---|---|---|
@@ -286,7 +286,7 @@ CloakBrowser is a thin wrapper (Python + JavaScript) around a custom-built Chrom
 3. **Every launch** → Playwright or Puppeteer starts with our binary + stealth args
 4. **You write code** → standard Playwright/Puppeteer API, nothing new to learn
 
-The binary includes 87 source-level patches covering canvas, WebGL, audio, fonts, GPU, screen properties, WebRTC, network timing, hardware reporting, automation signal removal, and CDP input behavior mimicking.
+The binary includes 108 source-level patches covering canvas, WebGL, audio, fonts, GPU, screen properties, WebRTC, network timing, hardware reporting, automation signal removal, and CDP input behavior mimicking.
 
 These are compiled into the Chromium binary — not injected via JavaScript, not set via flags.
 
@@ -471,7 +471,7 @@ from cloakbrowser import binary_info, clear_cache, ensure_binary
 
 # Check binary installation status
 print(binary_info())
-# {'version': '156.0.8078.47.8', 'platform': 'linux-x64', 'installed': True, ...}
+# {'version': '158.0.8127.36.1', 'platform': 'linux-x64', 'installed': True, ...}
 # ('version' is None until a build has been downloaded)
 
 # Force re-download
@@ -702,7 +702,7 @@ Supported by the binary but **not set by default** — pass via `args` to custom
 | `--fingerprint-screen-height` | Screen height (seed-derived when unset) |
 | `--fingerprint-platform-version` | Client Hints platform version |
 | `--fingerprint-timezone` | Timezone (e.g. `America/New_York`) |
-| `--fingerprint-locale` | Locale (e.g. `en-US`), or a language list such as `en-US,el-GR`: English pages while the browser still shows a second language. The list needs 156.0.8078.47.5+ (Linux and Windows Stable) or 158 |
+| `--fingerprint-locale` | Locale (e.g. `en-US`), or a language list such as `en-US,el-GR`: English pages while the browser still shows a second language. |
 | `--fingerprint-storage-quota` | Storage headroom in MB, reported on top of current usage — affects `storage.estimate()`, `storageBuckets`, and legacy webkit APIs. Default 10 GiB, like a regular Chrome profile |
 | `--fingerprint-taskbar-height` | Override taskbar height (binary defaults: Win=48, Mac=95, Linux=0) |
 | `--fingerprint-webrtc-ip` | WebRTC ICE candidate IP replacement. Use `auto` to resolve from proxy exit IP (makes an HTTP call through the proxy), or pass an explicit IP. Auto-injected when `geoip=True` |
@@ -710,12 +710,12 @@ Supported by the binary but **not set by default** — pass via `args` to custom
 | `--fingerprint=off` | Pass-through debug mode — turns spoofing off and presents the machine's **real native fingerprint** (keeps only the baseline any Chrome needs). The binary strips the injected seed *and* `--fingerprint-platform`, so there's no mixed OS profile. Most useful on a genuine Windows machine to check whether an issue is our spoofing or the environment. Accepts `off`/`false`/`0`/`disable`/`disabled`. For a *pure* pass-through don't combine it with `geoip=True` / explicit timezone / locale — those stay applied. |
 | `--fingerprint-allow-3p-cookies` | Re-enable third-party cookies for embedded flows that need them (reCAPTCHA v3, SSO, some payment challenges). Off by default; turn on only where a login/payment/embedded challenge loads but never finishes. |
 | `--fingerprint-sapi-voices=false` | Opt out of the Windows speech-voice tables when spoofing Windows. On by default (the voice set matches a real Chrome install); turn off only if a target reacts badly to the Windows voice list. |
-| `--fingerprint-max-touch-points=<N>` | Report a touch screen with `N` touch points, like a Windows touch laptop. Default `0` (no touch). 156+ |
-| `--fingerprint-search-engine=google\|bing\|duckduckgo\|none` | Default search engine when you use the browser directly. Default `google`; you can also pass your own search URL. 155.0.8059.39.2+ on Linux, 156+ on all platforms |
+| `--fingerprint-max-touch-points=<N>` | Report a touch screen with `N` touch points, like a Windows touch laptop. Default `0` (no touch). |
+| `--fingerprint-search-engine=google\|bing\|duckduckgo\|none` | Default search engine when you use the browser directly. Default `google`; you can also pass your own search URL. |
 | `--license-route=auto\|direct\|proxy` | How the Pro license and session calls leave the browser. `auto` (default): direct to cloakbrowser.dev first, and one retry through your `--proxy-server` if direct can't reach it. `direct`: never through the proxy. `proxy`: only through the proxy (needs `--proxy-server`). |
 | `--license-through-proxy` | Older spelling of `--license-route=proxy`: route the Pro license/session calls through your `--proxy-server` instead of direct to cloakbrowser.dev. Still works; prefer `--license-route=proxy`. |
 | `--fingerprint-transparent-proxy` | A stronger way of connecting through your `--proxy-server`, for sites and providers that block every proxy you try. Off by default; enable it alongside `--proxy-server`. |
-| `--fingerprint-transparent-proxy-dns=<url>\|local` | **Linux and Windows.** DNS for `--fingerprint-transparent-proxy` mode. By default sites are resolved with Cloudflare's DNS over HTTPS, sent through your proxy. Pass your own DNS over HTTPS address, or `local` to resolve on your own machine as before. |
+| `--fingerprint-transparent-proxy-dns=<url>\|local` | DNS for `--fingerprint-transparent-proxy` mode. By default sites are resolved with Cloudflare's DNS over HTTPS, sent through your proxy. Pass your own DNS over HTTPS address, or `local` to resolve on your own machine as before. |
 | `--fingerprint-portable-cookies` | Encrypt cookies with a machine-independent key so a copied profile keeps its logins across machines. Turn it on from the first launch — it changes how cookies are written, so a cookie is only portable if this was set when it was saved. |
 | `--enable-blink-features=FakeShadowRoot` | Access closed shadow DOM elements |
 
@@ -852,11 +852,11 @@ browser = await launch_async(args=["--remote-debugging-port=9242"])
 
 | Platform | Binary | Status |
 |---|---|---|
-| Linux x86_64 | Chromium 156 (87 patches) | ✅ |
-| Linux arm64 (RPi, Graviton) | Chromium 156 (87 patches) | ✅ |
-| macOS arm64 (Apple Silicon) | Chromium 156 (87 patches) | ✅ |
-| macOS x86_64 (Intel) | Chromium 156 (87 patches) | ✅ |
-| Windows x86_64 | Chromium 156 (87 patches) | ✅ |
+| Linux x86_64 | Chromium 158 (108 patches) | ✅ |
+| Linux arm64 (RPi, Graviton) | Chromium 158 (108 patches) | ✅ |
+| macOS arm64 (Apple Silicon) | Chromium 158 (108 patches) | ✅ |
+| macOS x86_64 (Intel) | Chromium 158 (108 patches) | ✅ |
+| Windows x86_64 | Chromium 158 (108 patches) | ✅ |
 
 The wrapper auto-downloads the correct binary for your platform. Free and Pro keys get the same build; Pro raises the number of concurrent sessions.
 
@@ -1380,7 +1380,7 @@ The wrapper automatically verifies every binary download against a pinned Ed2551
 ```bash
 # Verify GPG signature (binary release tag)
 gpg --keyserver keyserver.ubuntu.com --recv-keys C60C0DDC9D0DE2DD
-git verify-tag chromium-v156.0.8078.47.8-pro
+git verify-tag chromium-v158.0.8127.36.1-pro
 
 # Verify GitHub binary attestation (Sigstore)
 gh attestation verify cloakbrowser-linux-x64.tar.gz --repo CloakHQ/cloakbrowser

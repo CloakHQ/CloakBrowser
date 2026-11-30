@@ -6,7 +6,7 @@ Chromium that passes bot-detection tests, built on top of
 [`Microsoft.Playwright`](https://playwright.dev/dotnet/).
 
 CloakBrowser is a thin wrapper around a closed-source, source-level patched
-Chromium binary (87 C++ fingerprint patches). This port reproduces **all** of the
+Chromium binary (108 C++ fingerprint patches). This port reproduces **all** of the
 wrapper functionality with identical behavior - same launch flags, same proxy /
 GeoIP / WebRTC logic, and a humanize layer whose curves, timings, and stealth
 paths match the Python and JavaScript clients exactly.
@@ -373,7 +373,7 @@ var page = await ctx.NewPageAsync();
 
 The wrappers are MIT, free forever. The latest binary is **free to try**:
 
-- **Free, latest build (Chromium 156)** — the newest binary. Free with your email, one concurrent session. Just launch (the first run asks), run `cloakbrowser login`, or [grab your key](https://cloakbrowser.dev/free).
+- **Free, latest build (Chromium 158)** — the newest binary. Free with your email, one concurrent session. Just launch (the first run asks), run `cloakbrowser login`, or [grab your key](https://cloakbrowser.dev/free).
 - **Pro** — scale to **5, 20, 200, 2,000, or more concurrent sessions**, always first on the newest patches, with hands-on support. Linux, Windows, macOS. **[See plans and pricing →](https://cloakbrowser.dev)**
 
 Try the latest free → **[cloakbrowser.dev/free](https://cloakbrowser.dev/free)**  ·  Scale up on Pro → **[cloakbrowser.dev](https://cloakbrowser.dev)**
