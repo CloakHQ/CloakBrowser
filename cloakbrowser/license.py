@@ -730,7 +730,9 @@ def _read_cache(
         if expires:
             try:
                 from datetime import datetime, timezone
-                exp_dt = datetime.fromisoformat(expires)
+                exp_dt = datetime.fromisoformat(
+                    re.sub(r"(\.\d+)?Z$", "+00:00", expires)
+                )
                 if exp_dt.tzinfo is None:
                     exp_dt = exp_dt.replace(tzinfo=timezone.utc)
                 if exp_dt < datetime.now(timezone.utc):
