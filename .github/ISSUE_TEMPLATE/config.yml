@@ -1,1 +1,5 @@
 blank_issues_enabled: true
+contact_links:
+  - name: Report a security issue
+    url: https://github.com/CloakHQ/CloakBrowser/security/policy
+    about: Please report security problems privately by email, not in a public issue.
