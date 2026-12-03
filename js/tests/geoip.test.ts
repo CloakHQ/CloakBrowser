@@ -115,6 +115,51 @@ describe("maybeResolveGeoip", () => {
     }
   });
 
+  it("sends CONNECT for a proxy URL with a raw % in the password", async () => {
+    const authorizationHeaders: Array<string | undefined> = [];
+    const sockets = new Set<Stream.Duplex>();
+    const proxy = http.createServer();
+    proxy.on("connect", (request, socket) => {
+      sockets.add(socket);
+      socket.once("close", () => sockets.delete(socket));
+      authorizationHeaders.push(request.headers["proxy-authorization"]);
+      socket.end("HTTP/1.1 407 Proxy Authentication Required\r\nContent-Length: 0\r\n\r\n");
+    });
+    await new Promise<void>((resolve) => proxy.listen(0, "127.0.0.1", resolve));
+    const { port } = proxy.address() as { port: number };
+    process.env.CLOAKBROWSER_GEOIP_TIMEOUT_SECONDS = "0.2";
+
+    try {
+      await maybeResolveGeoip({
+        geoip: true,
+        timezone: "America/New_York",
+        locale: "en-US",
+        proxy: `http://user:100%sure@127.0.0.1:${port}`,
+      });
+    } finally {
+      for (const socket of sockets) socket.destroy();
+      await new Promise<void>((resolve) => proxy.close(() => resolve()));
+    }
+
+    expect(authorizationHeaders).not.toHaveLength(0);
+    expect(authorizationHeaders[0]).toBe(
+      "Basic " + Buffer.from("user:100%sure").toString("base64"),
+    );
+  });
+
+  it("does not throw for a SOCKS5 proxy URL with a raw % in the password", async () => {
+    process.env.CLOAKBROWSER_GEOIP_TIMEOUT_SECONDS = "0.2";
+    // Nothing listens on port 9: the lookup fails quietly instead of throwing URIError.
+    await expect(
+      maybeResolveGeoip({
+        geoip: true,
+        timezone: "America/New_York",
+        locale: "en-US",
+        proxy: "socks5://user:100%sure@127.0.0.1:9",
+      }),
+    ).resolves.toEqual({ timezone: "America/New_York", locale: "en-US", exitIp: undefined });
+  });
+
   it("does not apply the GeoIP resolution timeout to first-use database download", async () => {
     const cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), "cloak-geoip-download-"));
     tempDirs.push(cacheDir);

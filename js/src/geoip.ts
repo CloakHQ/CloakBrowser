@@ -216,6 +216,18 @@ const IP_ECHO_URLS = [
   "https://ifconfig.me/ip",
 ];
 
+/**
+ * Parse a proxy URL, escaping a raw "%" in its credentials (e.g. a password
+ * like "100%sure", which the browser path accepts) so decodeURIComponent, ours
+ * and socks-proxy-agent's, does not throw on it.
+ */
+function parseProxyUrl(proxyUrl: string): URL {
+  const url = new URL(proxyUrl);
+  url.username = url.username.replace(/%(?![0-9A-Fa-f]{2})/g, "%25");
+  url.password = url.password.replace(/%(?![0-9A-Fa-f]{2})/g, "%25");
+  return url;
+}
+
 async function resolveExitIp(proxyUrl: string | null | undefined, timeoutMs?: number): Promise<string | null> {
   const deadline = timeoutMs && timeoutMs > 0 ? performance.now() + timeoutMs : null;
 
@@ -254,7 +266,7 @@ async function resolveExitIp(proxyUrl: string | null | undefined, timeoutMs?: nu
       return null;
     }
     const { default: https } = await import("node:https");
-    const agent = new SocksProxyAgent(proxyUrl);
+    const agent = new SocksProxyAgent(parseProxyUrl(proxyUrl));
 
     for (const echoUrl of IP_ECHO_URLS) {
       const remaining = remainingMs(deadline);
@@ -285,7 +297,7 @@ async function resolveExitIp(proxyUrl: string | null | undefined, timeoutMs?: nu
   try {
     const { default: http } = await import("node:http");
     const { default: https } = await import("node:https");
-    const proxyUrlObj = new URL(proxyUrl);
+    const proxyUrlObj = parseProxyUrl(proxyUrl);
 
     for (const echoUrl of IP_ECHO_URLS) {
       const remaining = remainingMs(deadline);
