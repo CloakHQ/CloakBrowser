@@ -1089,13 +1089,17 @@ public static class Download
         }
     }
 
-    /// <summary>Remove all cached binaries. Forces re-download on next launch.</summary>
+    /// <summary>
+    /// Remove all cached binaries. Forces re-download on next launch.
+    /// The saved license key and the GeoIP database in the same dir are kept.
+    /// </summary>
     public static void ClearCache()
     {
         var cacheDir = Config.GetCacheDir();
         if (Directory.Exists(cacheDir))
         {
-            Directory.Delete(cacheDir, recursive: true);
+            foreach (var buildDir in Directory.GetDirectories(cacheDir, "chromium-*"))
+                Directory.Delete(buildDir, recursive: true);
             CloakLog.Info("Cache cleared: {0}", cacheDir);
         }
     }

@@ -395,6 +395,24 @@ describe("ensureBinary", () => {
 });
 
 describe("clearCache", () => {
+  it("removes binaries and keeps the license key", () => {
+    const orig = process.env.CLOAKBROWSER_CACHE_DIR;
+    const cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), "cloakbrowser-clear-"));
+    process.env.CLOAKBROWSER_CACHE_DIR = cacheDir;
+    try {
+      fs.mkdirSync(path.join(cacheDir, "chromium-145"));
+      fs.writeFileSync(path.join(cacheDir, "chromium-145", "chrome"), "binary");
+      fs.writeFileSync(path.join(cacheDir, "license.key"), "cb_test");
+      clearCache();
+      expect(fs.existsSync(path.join(cacheDir, "chromium-145"))).toBe(false);
+      expect(fs.readFileSync(path.join(cacheDir, "license.key"), "utf8")).toBe("cb_test");
+    } finally {
+      if (orig) process.env.CLOAKBROWSER_CACHE_DIR = orig;
+      else delete process.env.CLOAKBROWSER_CACHE_DIR;
+      fs.rmSync(cacheDir, { recursive: true, force: true });
+    }
+  });
+
   it("does not throw when cache dir missing", () => {
     const orig = process.env.CLOAKBROWSER_CACHE_DIR;
     process.env.CLOAKBROWSER_CACHE_DIR = "/tmp/cloakbrowser-test-nonexistent";

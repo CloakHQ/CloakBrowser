@@ -961,13 +961,17 @@ def _remove_quarantine(path: Path) -> None:
 
 
 def clear_cache() -> None:
-    """Remove all cached binaries. Forces re-download on next launch."""
+    """Remove all cached binaries. Forces re-download on next launch.
+
+    The saved license key and the GeoIP database in the same dir are kept.
+    """
     from .config import get_cache_dir
 
     cache_dir = get_cache_dir()
     if cache_dir.exists():
         try:
-            shutil.rmtree(cache_dir)
+            for build_dir in cache_dir.glob("chromium-*"):
+                shutil.rmtree(build_dir)
         except OSError:
             logger.error("Failed to clear cache: %s", cache_dir)
             raise
