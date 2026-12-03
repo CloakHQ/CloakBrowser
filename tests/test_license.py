@@ -80,7 +80,7 @@ class TestValidateLicense:
             "key_sha256": key_sha,
             "valid": True,
             "plan": "team",
-            "expires": "2026-12-01",
+            "expires": "2099-12-31",
             "validated_at": time.time(),
         }))
 
@@ -149,7 +149,7 @@ class TestValidateLicense:
             "key_sha256": key_sha,
             "valid": True,
             "plan": "solo",
-            "expires": "2026-12-01",
+            "expires": "2099-12-31",
             "validated_at": time.time() - 90000,
         }))
 

@@ -118,7 +118,10 @@ _LICENSE_EXIT_MESSAGES = {
     ),
     78: (
         "CloakBrowser Pro: couldn't verify your license (license server "
-        "unreachable or a connection problem)."
+        "unreachable or a connection problem). Behind a proxy or without "
+        "direct internet access? Pass the proxy to launch(proxy=...) (proxy "
+        "environment variables aren't used for this check) and see "
+        "https://github.com/CloakHQ/cloakbrowser#license-check-fails-behind-a-proxy-exit-code-78"
     ),
     79: (
         "CloakBrowser Pro: local configuration problem. Either ~/.cloakbrowser "

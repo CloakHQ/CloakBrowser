@@ -97,7 +97,7 @@ describe("validateLicense", () => {
         key_sha256: keySha,
         valid: true,
         plan: "team",
-        expires: "2026-12-01",
+        expires: "2099-12-31",
         validated_at: Date.now() / 1000,
       })
     );
@@ -166,7 +166,7 @@ describe("validateLicense", () => {
         key_sha256: keySha,
         valid: true,
         plan: "solo",
-        expires: "2026-12-01",
+        expires: "2099-12-31",
         validated_at: Date.now() / 1000 - 90000,
       })
     );

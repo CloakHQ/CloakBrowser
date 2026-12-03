@@ -1263,6 +1263,40 @@ playwright install-deps chromium
 
 ---
 
+### License check fails behind a proxy (exit code 78)
+
+"Couldn't verify your license" (exit code 78) means the browser's own license check didn't reach cloakbrowser.dev. The browser makes this check itself on every launch, separately from the Python/Node calls that validate your key and download the binary, so those can work while the launch still fails. It typically happens on networks without direct internet access: corporate proxies, CI runners, sandboxed VMs.
+
+1. **Pass the proxy to the launcher.** The license check uses the proxy from `launch(proxy=...)`. It doesn't use the `HTTP_PROXY` / `HTTPS_PROXY` / `NO_PROXY` environment variables.
+2. **If something intercepts TLS on direct connections, add `--license-route=proxy`.** By default the check tries a direct connection first and retries through your proxy when the direct one can't connect. A certificate error on the direct connection ends the check instead of retrying, so a network that intercepts direct TLS needs the proxy route forced:
+
+```python
+from cloakbrowser import launch_persistent_context
+
+ctx = launch_persistent_context(
+    "./profile-1",
+    headless=False,
+    proxy="http://user:pass@proxy-host:3128",
+    geoip=True,
+    humanize=True, human_preset="careful",
+    args=["--fingerprint-allow-3p-cookies", "--license-route=proxy"],
+)
+```
+
+3. **If your proxy re-signs TLS with its own CA, trust that CA in Chromium's certificate database.** On Linux, Chromium doesn't read the system bundle (`/etc/ssl/certs`) that curl and Python use. It reads the NSS database in `~/.pki/nssdb`, so curl can work through the proxy while the browser rejects the certificate. Add the CA once, as the user that runs the browser (`certutil` comes from `libnss3-tools` on Debian/Ubuntu):
+
+```bash
+mkdir -p ~/.pki/nssdb
+certutil -d sql:$HOME/.pki/nssdb -N --empty-password   # only if ~/.pki/nssdb has no cert9.db yet
+certutil -d sql:$HOME/.pki/nssdb -A -t C,, -n proxy-ca -i /path/to/proxy-ca.pem
+```
+
+4. **Proxy credentials are sent after a `407` challenge.** Like regular Chrome, the browser sends the proxy username and password only when the proxy answers `407 Proxy Authentication Required`. If the proxy refuses the connection with another status (for example `403`), the credentials are never sent and the launch fails. curl sends credentials up front, so curl working through the proxy doesn't prove the browser will.
+
+`cloakbrowser info` shows "Launch: ✓" when the binary runs (`--version`). That check doesn't contact the license server or use your proxy.
+
+---
+
 ### Sites challenge every visit
 
 `launch()` starts with an empty profile each time, so every visit looks like a new visitor. Use `launch_persistent_context()` so cookies and storage carry over and you come back as a returning visitor:
