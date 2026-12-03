@@ -8,8 +8,11 @@ Changes are tagged: **[wrapper]** for Python/JS wrapper, **[binary]** for Chromi
 
 ## [Unreleased]
 
-- **[wrapper]** `geoip` and `--fingerprint-webrtc-ip=auto` work with a proxy URL that has a raw `%` in its credentials, like `http://user:100%sure@host:8080`. The browser already accepted it, but the exit-IP lookup threw `URI malformed` for a SOCKS5 proxy and never reached an HTTP proxy. JavaScript
-- **[wrapper]** `clear-cache` (`clear_cache()`, JS `clearCache()`, .NET `Download.ClearCache()`) removes only the cached browser builds. It deleted the whole `~/.cloakbrowser` folder, including the key saved by `login`, so the next launch failed with exit 77 until you logged in again. Python, JavaScript, and .NET
+## [0.7.4] — 2026-12-03
+
+- **[wrapper]** `geoip` and `--fingerprint-webrtc-ip=auto` work with a proxy URL that has a raw `%` in its credentials, like `http://user:100%sure@host:8080`. The browser already accepted it, but the exit-IP lookup threw `URI malformed` for a SOCKS5 proxy and never reached an HTTP proxy. JavaScript (#670)
+- **[wrapper]** `clear-cache` (`clear_cache()`, JS `clearCache()`, .NET `Download.ClearCache()`) removes only the cached browser builds. It deleted the whole `~/.cloakbrowser` folder, including the key saved by `login`, so the next launch failed with exit 77 until you logged in again. Python, JavaScript, and .NET (#671)
+- **[wrapper]** The exit-78 error (license check couldn't reach the server) now says to pass your proxy to the launcher, since proxy environment variables aren't used for this check, and links a new README troubleshooting section. Python, JavaScript, and .NET
 - **[wrapper]** `cloakserve`: `geoip=true` now works without a proxy and sets the timezone and locale from the machine's public IP (#658)
 - **[wrapper]** `cloakserve`: the GeoIP lookup runs off the event loop, so other connected clients no longer stall while a `geoip=true` launch resolves its timezone and locale
 - **[wrapper]** `cloakserve --headless=false` now runs headed. The flag was also forwarded to Chrome, which treats any `--headless` switch as headless, so no window opened on the display (#651)
