@@ -4,6 +4,8 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
     groups:
       actions:
         patterns:
@@ -13,6 +15,8 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
     groups:
       python:
         patterns:
@@ -22,6 +26,8 @@ updates:
     directory: "/js"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
     groups:
       javascript:
         patterns:

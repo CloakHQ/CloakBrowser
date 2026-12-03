@@ -34,7 +34,7 @@ jobs:
         with:
           node-version: 22
       - name: Install and build
-        run: cd js && npm install && npm run build
+        run: cd js && npm ci --ignore-scripts && npm audit signatures && npm run build
       - name: Typecheck
         run: cd js && npm run typecheck
       - name: Run tests
@@ -60,7 +60,7 @@ jobs:
           else echo "::notice::Real-browser tests skipped: no license key (PRs from forks get no secrets)."; fi
       - name: Install and build
         if: steps.key.outputs.present == 'true'
-        run: cd js && npm install && npm run build
+        run: cd js && npm ci --ignore-scripts && npm audit signatures && npm run build
       - name: Download the binary
         if: steps.key.outputs.present == 'true'
         run: |

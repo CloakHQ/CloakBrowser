@@ -40,7 +40,7 @@ jobs:
         with:
           node-version: 22
       - name: JavaScript tests
-        run: cd js && npm ci && npm run build && npm test
+        run: cd js && npm ci --ignore-scripts && npm audit signatures && npm run build && npm test
       - uses: actions/setup-dotnet@v6.1.0
         with:
           dotnet-version: '8.0.x'
@@ -98,7 +98,7 @@ jobs:
           node-version: 24  # npm 11.11.0 native — no upgrade needed (Node 22.22.2 has broken npm)
           registry-url: 'https://registry.npmjs.org'
       - name: Build
-        run: cd js && npm ci && npm run build
+        run: cd js && npm ci --ignore-scripts && npm audit signatures && npm run build
       - name: Publish to npm
         run: cd js && npm publish --provenance --access public
 
