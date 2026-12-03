@@ -181,13 +181,15 @@ class TestVerifyChecksum:
 
 
 class TestClearCache:
-    def test_removes_dir(self, tmp_path):
+    def test_removes_binaries_keeps_license_key(self, tmp_path):
         with patch.dict(os.environ, {"CLOAKBROWSER_CACHE_DIR": str(tmp_path)}):
             # Create some content
             (tmp_path / "chromium-145").mkdir()
             (tmp_path / "chromium-145" / "chrome").write_bytes(b"binary")
+            (tmp_path / "license.key").write_text("cb_test")
             clear_cache()
-            assert not tmp_path.exists()
+            assert not (tmp_path / "chromium-145").exists()
+            assert (tmp_path / "license.key").read_text() == "cb_test"
 
     def test_noop_if_missing(self, tmp_path):
         nonexistent = tmp_path / "nonexistent"
