@@ -356,11 +356,18 @@ function startClaimPoll(code: string): void {
     });
 }
 
-/** Remove all cached binaries. Forces re-download on next launch. */
+/**
+ * Remove all cached binaries. Forces re-download on next launch.
+ * The saved license key and the GeoIP database in the same dir are kept.
+ */
 export function clearCache(): void {
   const cacheDir = getCacheDir();
   if (fs.existsSync(cacheDir)) {
-    fs.rmSync(cacheDir, { recursive: true, force: true });
+    for (const entry of fs.readdirSync(cacheDir)) {
+      if (entry.startsWith("chromium-")) {
+        fs.rmSync(path.join(cacheDir, entry), { recursive: true, force: true });
+      }
+    }
     console.error(`[cloakbrowser] Cache cleared: ${cacheDir}`);
   }
 }

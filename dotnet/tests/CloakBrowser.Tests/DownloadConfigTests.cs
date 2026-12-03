@@ -115,6 +115,36 @@ public class WrapperVersionNewerTests
 }
 
 /// <summary>
+/// <see cref="Download.ClearCache"/> removes cached builds only. In env-serial because it
+/// sets CLOAKBROWSER_CACHE_DIR.
+/// </summary>
+[Collection("env-serial")]
+public class ClearCacheTests
+{
+    [Fact]
+    public void ClearCache_removes_binaries_and_keeps_license_key()
+    {
+        var prevCacheDir = Environment.GetEnvironmentVariable("CLOAKBROWSER_CACHE_DIR");
+        var cacheDir = Path.Combine(Path.GetTempPath(), $"cloak-clear-test-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(Path.Combine(cacheDir, "chromium-145"));
+        File.WriteAllText(Path.Combine(cacheDir, "chromium-145", "chrome"), "binary");
+        File.WriteAllText(Path.Combine(cacheDir, "license.key"), "cb_test");
+        try
+        {
+            Environment.SetEnvironmentVariable("CLOAKBROWSER_CACHE_DIR", cacheDir);
+            Download.ClearCache();
+            Assert.False(Directory.Exists(Path.Combine(cacheDir, "chromium-145")));
+            Assert.Equal("cb_test", File.ReadAllText(Path.Combine(cacheDir, "license.key")));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("CLOAKBROWSER_CACHE_DIR", prevCacheDir);
+            if (Directory.Exists(cacheDir)) Directory.Delete(cacheDir, recursive: true);
+        }
+    }
+}
+
+/// <summary>
 /// Concurrent first-run callers of <see cref="Download.EnsureBinaryAsync"/> against one
 /// empty cache, on the keyed download path: the license and latest version are mocked
 /// and the archive is served by a fake <see cref="Download.Http"/> handler, verified
