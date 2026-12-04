@@ -428,7 +428,10 @@ describe.skipIf(!process.env.CLOAKBROWSER_BINARY_PATH)('humanize engine (real br
     expect((await events(p, 'click')).map((e) => e.target)).toEqual(['chk']);
     await reset(p);
     await p.evaluate(() => scrollTo(0, 0));
-    await p.click('#chk', { human_config: { scroll_overshoot_chance: 0 } });
+    // A zone narrower than #chk means "just bring it into view": with a random
+    // in-zone target, whole-notch rounding can land past the zone and the
+    // correction wheels back up even without overshoot.
+    await p.click('#chk', { human_config: { scroll_overshoot_chance: 0, scroll_target_zone: [0.5, 0.5] } });
     expect((await events(p, 'wheel')).every((e) => e.dy > 0)).toBe(true);
   });
 

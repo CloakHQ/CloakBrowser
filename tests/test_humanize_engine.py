@@ -613,7 +613,10 @@ def test_scroll_overshoot_wheels_back(page):
     assert [e["target"] for e in events(page, "click")] == ["chk"]
     reset(page)
     page.evaluate("scrollTo(0, 0)")
-    page.click("#chk", human_config={"scroll_overshoot_chance": 0.0})
+    # A zone narrower than #chk means "just bring it into view": with a random
+    # in-zone target, whole-notch rounding can land past the zone and the
+    # correction wheels back up even without overshoot.
+    page.click("#chk", human_config={"scroll_overshoot_chance": 0.0, "scroll_target_zone": (0.5, 0.5)})
     assert all(e["dy"] > 0 for e in events(page, "wheel"))
 
 
