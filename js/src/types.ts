@@ -46,8 +46,12 @@ export interface LaunchOptions {
 export interface LaunchContextOptions extends LaunchOptions {
   /** Custom user agent string. */
   userAgent?: string;
-  /** Viewport size. */
-  viewport?: { width: number; height: number } | null;
+  /**
+   * Removed: the page follows the browser window, which opens maximized to the
+   * screen. Only `null` (the default) is accepted; a size throws. For a custom
+   * size pass `args: ['--window-size=W,H']`.
+   */
+  viewport?: null;
   /** Browser locale, e.g. "en-US". */
   locale?: string;
   /** IANA timezone — alias for `timezone`. Either works. */

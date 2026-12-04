@@ -439,7 +439,7 @@ ctx = launch_persistent_context(
 )
 ```
 
-Supports all the same options as `launch_context()`: `proxy`, `user_agent`, `viewport`, `locale`, `timezone`, `color_scheme`, `geoip`, `extension_paths`.
+Supports all the same options as `launch_context()`: `proxy`, `user_agent`, `locale`, `timezone`, `color_scheme`, `geoip`, `extension_paths`.
 
 Async version: `launch_persistent_context_async()`.
 

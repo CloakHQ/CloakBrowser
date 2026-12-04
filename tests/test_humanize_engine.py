@@ -624,7 +624,11 @@ def test_wheel_events_are_whole_notches(page):
     """CDP reports every wheel event as one notch (wheelDeltaY = 120), so the
     page-visible deltaY must be a whole notch of the persona's platform too;
     a 20-40 px chunk with wheelDeltaY 120 is something no wheel produces."""
-    page.set_viewport_size({"width": 800, "height": 300})
+    # A spacer, not a smaller viewport, puts #chk below the fold: a viewport
+    # override changes the device scale factor, and Chromium then rescales
+    # the wheel deltas the page sees.
+    page.evaluate("""() => document.body.insertAdjacentHTML('afterbegin',
+        `<div style="height: ${2 * innerHeight}px"></div>`)""")
     page.evaluate("""() => { window.__wh = []; document.addEventListener('wheel',
         e => __wh.push([e.deltaY, e.wheelDeltaY]), { capture: true, passive: true }); }""")
     page.click("#chk", human_config={"scroll_notch_px": 0})

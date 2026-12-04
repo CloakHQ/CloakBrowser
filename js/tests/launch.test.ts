@@ -133,11 +133,9 @@ describe("composable Playwright launch helpers", () => {
 
     const options = buildContextOptions({
       userAgent: "Explicit/1.0",
-      viewport: { width: 1280, height: 720 },
       colorScheme: "dark",
       contextOptions: {
         userAgent: "Context/9.9",
-        viewport: { width: 9999, height: 9999 },
         colorScheme: "light",
         storageState: "state.json",
         locale: "de-DE",
@@ -147,7 +145,7 @@ describe("composable Playwright launch helpers", () => {
 
     expect(options).toMatchObject({
       userAgent: "Explicit/1.0",
-      viewport: { width: 1280, height: 720 },
+      viewport: null,
       colorScheme: "dark",
       storageState: "state.json",
     });
@@ -165,10 +163,12 @@ describe("composable Playwright launch helpers", () => {
     expect(buildContextOptions({ headless: false }).viewport).toBeNull();
     expect(buildContextOptions({ headless: true }).viewport).toBeNull();
     expect(buildContextOptions({ launchOptions: { headless: true } }).viewport).toBeNull();
-    // Explicit viewport always honored.
-    const custom = { width: 800, height: 600 };
-    expect(buildContextOptions({ headless: false, viewport: custom }).viewport).toEqual(custom);
     expect(buildContextOptions({ viewport: null }).viewport).toBeNull();
+    // A size was removed, at the top level and through contextOptions.
+    const size = { width: 800, height: 600 };
+    expect(() => buildContextOptions({ viewport: size } as any)).toThrow(/--window-size/);
+    expect(() => buildContextOptions({ contextOptions: { viewport: size } })).toThrow(/--window-size/);
+    expect(() => buildContextOptions({ launchOptions: { viewport: size } })).toThrow(/--window-size/);
   });
 
   it("buildLaunchOptions returns Playwright options without launching a browser", async () => {
@@ -404,13 +404,17 @@ describe("launchContext (unit)", () => {
     expect(ctxArgs.viewport).toBeNull();
   });
 
-  it("uses custom viewport when provided", async () => {
+  it("rejects a viewport size before launching a browser", async () => {
     const { launchContext } = await import("../src/playwright.js");
-    const custom = { width: 1280, height: 720 };
-    await launchContext({ viewport: custom });
+    await expect(launchContext({ viewport: { width: 1280, height: 720 } } as any)).rejects.toThrow(/--window-size/);
+    await expect(launchContext({ contextOptions: { viewport: { width: 1280, height: 720 } } })).rejects.toThrow(/--window-size/);
+    expect(mockChromium.launch).not.toHaveBeenCalled();
+  });
 
-    const ctxArgs = newContextMock.mock.calls[0][0];
-    expect(ctxArgs.viewport).toEqual(custom);
+  it("accepts viewport: null and keeps no emulation", async () => {
+    const { launchContext } = await import("../src/playwright.js");
+    await launchContext({ viewport: null });
+    expect(newContextMock.mock.calls[0][0].viewport).toBeNull();
   });
 
   it("forwards userAgent to newContext", async () => {
@@ -492,18 +496,16 @@ describe("launchContext (unit)", () => {
     const { launchContext } = await import("../src/playwright.js");
     await launchContext({
       userAgent: "Explicit/1.0",
-      viewport: { width: 1280, height: 720 },
       colorScheme: "dark",
       contextOptions: {
         userAgent: "ShouldBeOverridden/9.9",
-        viewport: { width: 9999, height: 9999 },
         colorScheme: "light",
       },
     });
 
     const ctxArgs = newContextMock.mock.calls[0][0];
     expect(ctxArgs.userAgent).toBe("Explicit/1.0");
-    expect(ctxArgs.viewport).toEqual({ width: 1280, height: 720 });
+    expect(ctxArgs.viewport).toBeNull();
     expect(ctxArgs.colorScheme).toBe("dark");
   });
 
@@ -698,16 +700,35 @@ describe("launchPersistentContext (unit)", () => {
     await launchPersistentContext({
       userDataDir: "/tmp/profile",
       userAgent: "Explicit/1.0",
-      viewport: { width: 1280, height: 720 },
       contextOptions: {
         userAgent: "ShouldBeOverridden/9.9",
-        viewport: { width: 9999, height: 9999 },
       },
     });
 
     const args = mockChromium.launchPersistentContext.mock.calls[0][1];
     expect(args.userAgent).toBe("Explicit/1.0");
-    expect(args.viewport).toEqual({ width: 1280, height: 720 });
+    expect(args.viewport).toBeNull();
+  });
+
+  it("accepts viewport: null (persistent context)", async () => {
+    const { launchPersistentContext } = await import("../src/playwright.js");
+    await launchPersistentContext({ userDataDir: "/tmp/profile", viewport: null });
+    expect(mockChromium.launchPersistentContext.mock.calls[0][1].viewport).toBeNull();
+  });
+
+  it("keeps viewport null even if launchOptions carries viewport: undefined", async () => {
+    const { launchPersistentContext } = await import("../src/playwright.js");
+    await launchPersistentContext({ userDataDir: "/tmp/profile", launchOptions: { viewport: undefined } });
+    expect(mockChromium.launchPersistentContext.mock.calls[0][1].viewport).toBeNull();
+  });
+
+  it("rejects a viewport size before launching (persistent context)", async () => {
+    const { launchPersistentContext } = await import("../src/playwright.js");
+    await expect(launchPersistentContext({
+      userDataDir: "/tmp/profile",
+      viewport: { width: 1280, height: 720 },
+    } as any)).rejects.toThrow(/--window-size/);
+    expect(mockChromium.launchPersistentContext).not.toHaveBeenCalled();
   });
 
   it("strips locale and timezoneId from contextOptions (persistent context)", async () => {

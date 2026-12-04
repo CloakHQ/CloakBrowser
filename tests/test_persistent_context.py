@@ -79,17 +79,16 @@ def test_persistent_context_headed_no_viewport(_mock_geoip, _mock_bin):
 
 @patch("cloakbrowser.browser.ensure_binary", return_value="/fake/chrome")
 @patch("cloakbrowser.browser.maybe_resolve_geoip", return_value=(None, None, None))
-def test_persistent_context_custom_viewport(_mock_geoip, _mock_bin):
-    """Custom viewport is honored."""
+def test_persistent_context_viewport_size_raises(_mock_geoip, _mock_bin):
+    """A viewport size was removed: it raises before Playwright starts."""
     pw_cm, pw, context = _make_mock_pw_and_context()
-    custom = {"width": 1280, "height": 720}
 
     with patch("playwright.sync_api.sync_playwright", return_value=pw_cm):
         from cloakbrowser.browser import launch_persistent_context
-        launch_persistent_context("/tmp/profile", viewport=custom)
+        with pytest.raises(TypeError, match="--window-size"):
+            launch_persistent_context("/tmp/profile", viewport={"width": 1280, "height": 720})
 
-    call_kwargs = pw.chromium.launch_persistent_context.call_args[1]
-    assert call_kwargs["viewport"] == custom
+    pw.chromium.launch_persistent_context.assert_not_called()
 
 
 @patch("cloakbrowser.browser.ensure_binary", return_value="/fake/chrome")
@@ -412,3 +411,40 @@ async def test_persistent_context_async_humanizes_before_the_license_guard(_mock
 
     # one guard call for the context plus one per already-open page
     assert order[0] == "humanize" and set(order[1:]) == {"guard"}, order
+
+
+_DEFAULT_SPELLINGS = [{"viewport": None}, {"no_viewport": True}, {"no_viewport": None}]
+
+
+@patch("cloakbrowser.browser.ensure_binary", return_value="/fake/chrome")
+@patch("cloakbrowser.browser.maybe_resolve_geoip", return_value=(None, None, None))
+@pytest.mark.parametrize("kwargs", _DEFAULT_SPELLINGS)
+def test_persistent_context_accepts_no_viewport_spellings(_mock_geoip, _mock_bin, kwargs):
+    """viewport=None / no_viewport=True|None mean the default: Playwright gets no_viewport=True."""
+    pw_cm, pw, context = _make_mock_pw_and_context()
+
+    with patch("playwright.sync_api.sync_playwright", return_value=pw_cm):
+        from cloakbrowser.browser import launch_persistent_context
+        launch_persistent_context("/tmp/profile", **kwargs)
+
+    call_kwargs = pw.chromium.launch_persistent_context.call_args[1]
+    assert call_kwargs["no_viewport"] is True
+    assert "viewport" not in call_kwargs
+    assert "--start-maximized" in call_kwargs["args"]
+
+
+@pytest.mark.asyncio
+@patch("cloakbrowser.browser.ensure_binary", return_value="/fake/chrome")
+@patch("cloakbrowser.browser.maybe_resolve_geoip", return_value=(None, None, None))
+@pytest.mark.parametrize("kwargs", _DEFAULT_SPELLINGS)
+async def test_persistent_context_async_accepts_no_viewport_spellings(_mock_geoip, _mock_bin, kwargs):
+    """Async variant of the default-spellings test."""
+    pw_cm, pw, context = _make_mock_async_pw_and_context()
+
+    with patch("playwright.async_api.async_playwright", return_value=pw_cm):
+        from cloakbrowser.browser import launch_persistent_context_async
+        await launch_persistent_context_async("/tmp/profile", **kwargs)
+
+    call_kwargs = pw.chromium.launch_persistent_context.call_args[1]
+    assert call_kwargs["no_viewport"] is True
+    assert "viewport" not in call_kwargs

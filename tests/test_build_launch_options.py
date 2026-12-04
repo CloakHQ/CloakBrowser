@@ -69,8 +69,8 @@ def test_build_launch_options_preserves_current_launch_behaviour():
     mock_font_warning.assert_called_once_with(opts["args"])
 
 
-def test_build_launch_options_threads_suppress_maximize():
-    """_suppress_maximize disables --start-maximized."""
+def test_build_launch_options_maximizes_with_no_viewport():
+    """no_viewport=True is the default, so it no longer turns off --start-maximized."""
     from cloakbrowser.browser import build_launch_options
 
     with (
@@ -78,9 +78,9 @@ def test_build_launch_options_threads_suppress_maximize():
         patch("cloakbrowser.browser.build_launch_env", return_value=None),
         patch("cloakbrowser.browser._maybe_warn_windows_fonts"),
     ):
-        opts = build_launch_options(stealth_args=False, _suppress_maximize=True)
+        opts = build_launch_options(stealth_args=False, no_viewport=True)
 
-    assert "--start-maximized" not in opts["args"]
+    assert "--start-maximized" in opts["args"]
 
 
 def test_guard_browser_installs_guard_from_options_env():
@@ -266,7 +266,6 @@ def test_launch_delegates_to_build_launch_options_and_humanize_browser():
             extension_paths=["/tmp/ext"],
             license_key="cb_key",
             browser_version="148.0.7778.215.4",
-            _suppress_maximize=True,
             timeout=1234,
         )
 
@@ -282,7 +281,6 @@ def test_launch_delegates_to_build_launch_options_and_humanize_browser():
         license_key="cb_key",
         browser_version="148.0.7778.215.4",
         release_channel=None,
-        _suppress_maximize=True,
         timeout=1234,
     )
     pw.chromium.launch.assert_called_once_with(**launch_opts)
@@ -347,7 +345,6 @@ async def test_launch_async_delegates_to_build_launch_options():
         license_key="cb_key",
         browser_version="148.0.7778.215.4",
         release_channel=None,
-        _suppress_maximize=False,
         timeout=1234,
     )
     pw.chromium.launch.assert_awaited_once_with(**launch_opts)

@@ -10,6 +10,11 @@ Changes are tagged: **[wrapper]** for Python/JS wrapper, **[binary]** for Chromi
 
 **Breaking: the JavaScript wrapper now requires Node.js 22.12 or newer.** Node.js 20 reached end of life on 2026-04-30. To stay on Node.js 20, pin `npm install cloakbrowser@0.7.4`.
 
+**Breaking: the `viewport` option is removed** from `launch_context()` and `launch_persistent_context()` (Python, sync and async), `launchContext()` and `launchPersistentContext()` (JS), and `LaunchContextOptions.Viewport` (.NET). An emulated viewport gave the page a size that did not match the browser window. The page now always follows the window, which opens maximized to the screen. For a custom size pass `args=["--window-size=W,H"]`.
+- **[wrapper]** Passing a size now raises a `TypeError` in Python and JS before anything launches, and is a compile error in .NET. `viewport=None` / `no_viewport=True` (Python), `viewport: null` (JS) and `NoViewport` (.NET) still work and mean the default.
+- **[wrapper]** `no_viewport=True` / `viewport: null` / `NoViewport` and Puppeteer `defaultViewport: null` no longer stop the window from opening maximized.
+- **[wrapper]** Raw Playwright and Puppeteer calls are unchanged: `browser.new_page(viewport=...)`, `page.set_viewport_size()` and a Puppeteer `defaultViewport` size still work as Playwright and Puppeteer define them.
+
 - **[wrapper]** The `tar` dependency moves to version 8, which fixes 20 security advisories in archive extraction. The wrapper only extracts its own binary archive after verifying its signature. JavaScript
 
 ## [0.7.4] — 2026-12-03

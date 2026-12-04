@@ -89,7 +89,7 @@ public static class CloakLauncher
         var combined = new List<string>(args ?? new List<string>());
         combined.AddRange(proxyResolution.ExtraArgs);
         var chromeArgs = BuildArgs(options.StealthArgs, combined, timezone, locale, options.Headless, options.ExtensionPaths,
-            startMaximized: !options.SuppressMaximize);
+            startMaximized: true);
         MaybeWarnWindowsFonts(chromeArgs);
 
         // Per-launch denial file: the binary records a post-handshake license
@@ -169,9 +169,6 @@ public static class CloakLauncher
             ReleaseChannel = options.ReleaseChannel,
             // geoip already resolved above; don't re-resolve.
             GeoIp = false,
-            // Caller chose a viewport geometry → don't also auto-maximize the
-            // window (mirrors the persistent-context path + Python/JS).
-            SuppressMaximize = options.Viewport != null || options.NoViewport,
         }).ConfigureAwait(false);
 
         try
@@ -222,8 +219,6 @@ public static class CloakLauncher
             LicenseKey = options.LicenseKey,
             BrowserVersion = options.BrowserVersion,
             ReleaseChannel = options.ReleaseChannel,
-            // Caller chose a viewport geometry → don't also auto-maximize the window.
-            SuppressMaximize = options.NoViewport || options.Viewport != null,
         }).ConfigureAwait(false);
         var denialPath = DenialPathFrom(launchOptions);
 
@@ -622,32 +617,15 @@ public static class CloakLauncher
     // Context option helpers
     // -----------------------------------------------------------------------
 
-    /// <summary>
-    /// Resolve the viewport for a context. Headed: no emulated viewport so the page
-    /// tracks the real window (CDP viewport emulation forces outerWidth &lt; innerWidth =
-    /// a physically impossible window = bot tell). Headless: the binary reports coherent
-    /// dimensions natively, so no emulated viewport either. An explicit
-    /// <see cref="LaunchContextOptions.NoViewport"/> or <see cref="LaunchContextOptions.Viewport"/>
-    /// is always honored. Port of Python <c>_resolve_context_viewport</c>.
-    /// </summary>
-    internal static ViewportSize? ResolveContextViewport(LaunchContextOptions options)
-    {
-        if (options.NoViewport)
-            return ViewportSize.NoViewport;
-        if (options.Viewport != null)
-            return new ViewportSize { Width = options.Viewport.Value.Width, Height = options.Viewport.Value.Height };
-        // Viewport unset: headed tracks the real window; headless reports coherent
-        // dimensions natively.
-        return ViewportSize.NoViewport;
-    }
-
     private static BrowserNewContextOptions BuildContextOptions(LaunchContextOptions options)
     {
         var ctx = new BrowserNewContextOptions();
         if (!string.IsNullOrEmpty(options.UserAgent))
             ctx.UserAgent = options.UserAgent;
 
-        ctx.ViewportSize = ResolveContextViewport(options);
+        // No emulation: headed, the page tracks the real window; headless, the
+        // binary reports coherent dimensions itself.
+        ctx.ViewportSize = ViewportSize.NoViewport;
 
         if (!string.IsNullOrEmpty(options.ColorScheme))
             ctx.ColorScheme = ParseColorScheme(options.ColorScheme);
@@ -662,7 +640,9 @@ public static class CloakLauncher
         if (!string.IsNullOrEmpty(options.UserAgent))
             ctx.UserAgent = options.UserAgent;
 
-        ctx.ViewportSize = ResolveContextViewport(options);
+        // No emulation: headed, the page tracks the real window; headless, the
+        // binary reports coherent dimensions itself.
+        ctx.ViewportSize = ViewportSize.NoViewport;
 
         if (!string.IsNullOrEmpty(options.ColorScheme))
             ctx.ColorScheme = ParseColorScheme(options.ColorScheme);

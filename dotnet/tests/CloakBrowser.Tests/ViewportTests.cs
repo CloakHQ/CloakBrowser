@@ -21,77 +21,15 @@ public class ViewportTests
     private static bool IsNoViewport(ViewportSize? vp) =>
         vp != null && vp.Width == -1 && vp.Height == -1;
 
-    // -----------------------------------------------------------------------
-    // ResolveContextViewport - the headless-aware viewport selector used by
-    // launch_context / launch_persistent_context.
-    // -----------------------------------------------------------------------
-
     [Fact]
-    public void Headless_unset_viewport_uses_no_viewport()
+    public void Viewport_option_is_removed_with_a_compile_error()
     {
-        // Headless reports coherent dimensions natively: no emulated viewport either.
-        var vp = CloakLauncher.ResolveContextViewport(new LaunchContextOptions { Headless = true });
-        Assert.True(IsNoViewport(vp));
-    }
-
-    [Fact]
-    public void Headed_unset_viewport_uses_no_viewport()
-    {
-        // The core fix: headed + no explicit viewport => track the real window.
-        var vp = CloakLauncher.ResolveContextViewport(new LaunchContextOptions { Headless = false });
-        Assert.True(IsNoViewport(vp));
-    }
-
-    [Fact]
-    public void Explicit_viewport_honored_when_headed()
-    {
-        var vp = CloakLauncher.ResolveContextViewport(new LaunchContextOptions
-        {
-            Headless = false,
-            Viewport = (1280, 720),
-        });
-        Assert.NotNull(vp);
-        Assert.Equal(1280, vp!.Width);
-        Assert.Equal(720, vp.Height);
-    }
-
-    [Fact]
-    public void Explicit_viewport_honored_when_headless()
-    {
-        var vp = CloakLauncher.ResolveContextViewport(new LaunchContextOptions
-        {
-            Headless = true,
-            Viewport = (800, 600),
-        });
-        Assert.NotNull(vp);
-        Assert.Equal(800, vp!.Width);
-        Assert.Equal(600, vp.Height);
-    }
-
-    [Fact]
-    public void Explicit_no_viewport_honored_when_headless()
-    {
-        // NoViewport always wins, even headless (caller opted out of emulation).
-        var vp = CloakLauncher.ResolveContextViewport(new LaunchContextOptions
-        {
-            Headless = true,
-            NoViewport = true,
-        });
-        Assert.True(IsNoViewport(vp));
-    }
-
-    [Fact]
-    public void NoViewport_takes_precedence_over_viewport()
-    {
-        // Explicit NoViewport beats an explicit viewport (matches Python's
-        // _drop_conflicting_viewport: no_viewport wins).
-        var vp = CloakLauncher.ResolveContextViewport(new LaunchContextOptions
-        {
-            Headless = true,
-            NoViewport = true,
-            Viewport = (1920, 1080),
-        });
-        Assert.True(IsNoViewport(vp));
+        // Setting Viewport must fail the caller's build and point at --window-size.
+        var attr = (ObsoleteAttribute?)Attribute.GetCustomAttribute(
+            typeof(LaunchContextOptions).GetProperty("Viewport")!, typeof(ObsoleteAttribute));
+        Assert.NotNull(attr);
+        Assert.True(attr!.IsError);
+        Assert.Contains("--window-size", attr.Message);
     }
 
     // -----------------------------------------------------------------------

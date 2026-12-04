@@ -252,10 +252,6 @@ def _install_license_guard_async(target: Any, denial_path: str) -> None:
         setattr(target, name, _Guarded(make(original, deep)))
 
 
-# Sentinel to distinguish "viewport not provided" from "viewport=None" (disable emulation)
-_VIEWPORT_UNSET = object()
-
-
 def _default_no_viewport(browser: Any) -> None:
     """Default ``new_page()``/``new_context()`` to ``no_viewport=True``.
 
@@ -302,31 +298,8 @@ def _default_no_viewport_async(browser: Any) -> None:
     browser.new_page = _patched_new_page
 
 
-def _resolve_context_viewport(viewport: Any) -> dict[str, Any]:
-    """Return the viewport kwarg for a context.
-
-    Default: no emulated viewport. Headed, the page tracks the real window;
-    headless, the binary reports coherent dimensions itself. An explicit
-    ``viewport`` is honored; ``None`` also means no viewport.
-    """
-    if viewport is _VIEWPORT_UNSET or viewport is None:
-        return {"no_viewport": True}
-    return {"viewport": viewport}
-
-
-def _drop_conflicting_viewport(context_kwargs: dict[str, Any], kwargs: dict[str, Any]) -> None:
-    """Playwright rejects passing both ``viewport`` and ``no_viewport``. ``viewport`` is a
-    named parameter (never in ``**kwargs``), so the only conflict is a caller passing
-    ``no_viewport`` via ``**kwargs`` alongside an explicit ``viewport`` — the explicit
-    ``no_viewport`` wins; drop the viewport so Playwright doesn't error.
-    """
-    if "no_viewport" in kwargs and "viewport" in context_kwargs:
-        logger.debug("Both viewport and no_viewport requested; no_viewport (kwargs) wins")
-        context_kwargs.pop("viewport", None)
-
-
 def _context_kwargs(
-    user_agent: str | None, viewport: Any, color_scheme: str | None, kwargs: dict[str, Any]
+    user_agent: str | None, color_scheme: str | None, kwargs: dict[str, Any]
 ) -> dict[str, Any]:
     """Context kwargs for launch_context() / launch_persistent_context(). locale and
     timezone are NOT here: they go to the binary as flags (--lang,
@@ -335,11 +308,13 @@ def _context_kwargs(
     context_kwargs: dict[str, Any] = {}
     if user_agent:
         context_kwargs["user_agent"] = user_agent
-    context_kwargs.update(_resolve_context_viewport(viewport))
     if color_scheme:
         context_kwargs["color_scheme"] = color_scheme
     context_kwargs.update(kwargs)
-    _drop_conflicting_viewport(context_kwargs, kwargs)
+    # Only viewport=None gets past _check_removed_kwargs; Playwright would read
+    # None as "unset" and emulate 1280x720, so always ask for no viewport.
+    context_kwargs.pop("viewport", None)
+    context_kwargs["no_viewport"] = True
     return context_kwargs
 
 
@@ -359,6 +334,12 @@ def _check_removed_kwargs(kwargs: dict[str, Any]) -> None:
         raise TypeError(
             "The 'backend' parameter has been removed — patchright is no longer "
             "supported and stock Playwright is the only backend. Remove the argument."
+        )
+    if kwargs.get("viewport") is not None or kwargs.get("no_viewport") is False:
+        raise TypeError(
+            "The 'viewport' parameter has been removed: the page follows the browser "
+            "window, which opens maximized to the screen. For a custom size pass "
+            "args=['--window-size=W,H']."
         )
 
 
@@ -386,7 +367,6 @@ def build_launch_options(
     license_key: str | None = None,
     browser_version: str | None = None,
     release_channel: str | None = None,
-    _suppress_maximize: bool = False,
     **kwargs: Any,
 ) -> dict[str, Any]:
     """Build the kwargs dict that ``launch()`` passes to ``chromium.launch()``.
@@ -421,7 +401,7 @@ def build_launch_options(
         locale=locale,
         headless=headless,
         extension_paths=extension_paths,
-        start_maximized=not _suppress_maximize,
+        start_maximized=True,
     )
     _maybe_warn_windows_fonts(chrome_args)
 
@@ -520,7 +500,6 @@ def launch(
     license_key: str | None = None,
     browser_version: str | None = None,
     release_channel: str | None = None,
-    _suppress_maximize: bool = False,
     **kwargs: Any,
 ) -> Any:
     """Launch stealth Chromium browser. Returns a Playwright Browser object.
@@ -571,7 +550,6 @@ def launch(
         license_key=license_key,
         browser_version=browser_version,
         release_channel=release_channel,
-        _suppress_maximize=_suppress_maximize,
         **kwargs,
     )
 
@@ -645,7 +623,6 @@ async def launch_async(  # noqa: C901
     license_key: str | None = None,
     browser_version: str | None = None,
     release_channel: str | None = None,
-    _suppress_maximize: bool = False,
     **kwargs: Any,
 ) -> Any:
     """Async version of launch(). Returns a Playwright Browser object.
@@ -697,7 +674,6 @@ async def launch_async(  # noqa: C901
         license_key=license_key,
         browser_version=browser_version,
         release_channel=release_channel,
-        _suppress_maximize=_suppress_maximize,
         **kwargs,
     )
 
@@ -755,7 +731,6 @@ def launch_persistent_context(
     args: list[str] | None = None,
     stealth_args: bool = True,
     user_agent: str | None = None,
-    viewport: Any = _VIEWPORT_UNSET,
     locale: str | None = None,
     timezone: str | None = None,
     color_scheme: Literal["light", "dark", "no-preference"] | None = None,
@@ -785,8 +760,6 @@ def launch_persistent_context(
         extension_paths: List of Chrome extension paths to load.
         stealth_args: Include default stealth fingerprint args (default True).
         user_agent: Custom user agent string.
-        viewport: Viewport size dict, e.g. {"width": 1920, "height": 1080}.
-            Pass None to disable viewport emulation (use OS window size).
         locale: Browser locale, e.g. "en-US".
         timezone: IANA timezone (e.g. 'America/New_York').
         color_scheme: Color scheme preference — 'light', 'dark', or 'no-preference'.
@@ -826,9 +799,7 @@ def launch_persistent_context(
         license_key=license_key,
         browser_version=browser_version,
         release_channel=release_channel,
-        # Caller chose a viewport geometry -> don't also auto-maximize the window.
-        _suppress_maximize=(viewport is not _VIEWPORT_UNSET or "no_viewport" in kwargs),
-        **_context_kwargs(user_agent, viewport, color_scheme, kwargs),
+        **_context_kwargs(user_agent, color_scheme, kwargs),
     )
 
     logger.debug(
@@ -907,7 +878,6 @@ async def launch_persistent_context_async(
     args: list[str] | None = None,
     stealth_args: bool = True,
     user_agent: str | None = None,
-    viewport: Any = _VIEWPORT_UNSET,
     locale: str | None = None,
     timezone: str | None = None,
     color_scheme: Literal["light", "dark", "no-preference"] | None = None,
@@ -936,8 +906,6 @@ async def launch_persistent_context_async(
         extension_paths: List of Chrome extension paths to load.
         stealth_args: Include default stealth fingerprint args (default True).
         user_agent: Custom user agent string.
-        viewport: Viewport size dict, e.g. {"width": 1920, "height": 1080}.
-            Pass None to disable viewport emulation (use OS window size).
         locale: Browser locale, e.g. "en-US".
         timezone: IANA timezone (e.g. 'America/New_York').
         color_scheme: Color scheme preference — 'light', 'dark', or 'no-preference'.
@@ -983,9 +951,7 @@ async def launch_persistent_context_async(
         license_key=license_key,
         browser_version=browser_version,
         release_channel=release_channel,
-        # Caller chose a viewport geometry -> don't also auto-maximize the window.
-        _suppress_maximize=(viewport is not _VIEWPORT_UNSET or "no_viewport" in kwargs),
-        **_context_kwargs(user_agent, viewport, color_scheme, kwargs),
+        **_context_kwargs(user_agent, color_scheme, kwargs),
     )
 
     logger.debug(
@@ -1058,7 +1024,6 @@ def launch_context(
     args: list[str] | None = None,
     stealth_args: bool = True,
     user_agent: str | None = None,
-    viewport: Any = _VIEWPORT_UNSET,
     locale: str | None = None,
     timezone: str | None = None,
     color_scheme: Literal["light", "dark", "no-preference"] | None = None,
@@ -1075,7 +1040,7 @@ def launch_context(
     """Launch stealth browser and return a BrowserContext with common options pre-set.
 
     Convenience function that creates a browser + context in one call.
-    Useful for setting user agent, viewport, locale, etc.
+    Useful for setting user agent, locale, etc.
 
     Args:
         headless: Run in headless mode (default True).
@@ -1084,8 +1049,6 @@ def launch_context(
         extension_paths: List of Chrome extension paths to load.
         stealth_args: Include default stealth fingerprint args (default True).
         user_agent: Custom user agent string.
-        viewport: Viewport size dict, e.g. {"width": 1920, "height": 1080}.
-            Pass None to disable viewport emulation (use OS window size).
         locale: Browser locale, e.g. "en-US".
         timezone: IANA timezone (e.g. 'America/New_York').
         color_scheme: Color scheme preference — 'light', 'dark', or 'no-preference'.
@@ -1114,13 +1077,10 @@ def launch_context(
     browser = launch(headless=headless, proxy=proxy, args=args, stealth_args=stealth_args,
                      timezone=timezone, locale=locale, extension_paths=extension_paths,
                      license_key=license_key, browser_version=browser_version,
-                     release_channel=release_channel,
-                     # Caller chose a viewport geometry → don't also auto-maximize
-                     # the window (mirrors the persistent-context path + JS).
-                     _suppress_maximize=(viewport is not _VIEWPORT_UNSET or "no_viewport" in kwargs))
+                     release_channel=release_channel)
 
     try:
-        context = browser.new_context(**_context_kwargs(user_agent, viewport, color_scheme, kwargs))
+        context = browser.new_context(**_context_kwargs(user_agent, color_scheme, kwargs))
     except Exception:
         browser.close()
         raise
@@ -1161,7 +1121,6 @@ async def launch_context_async(
     args: list[str] | None = None,
     stealth_args: bool = True,
     user_agent: str | None = None,
-    viewport: Any = _VIEWPORT_UNSET,
     locale: str | None = None,
     timezone: str | None = None,
     color_scheme: Literal["light", "dark", "no-preference"] | None = None,
@@ -1189,8 +1148,6 @@ async def launch_context_async(
         extension_paths: List of Chrome extension paths to load.
         stealth_args: Include default stealth fingerprint args (default True).
         user_agent: Custom user agent string.
-        viewport: Viewport size dict, e.g. {"width": 1920, "height": 1080}.
-            Pass None to disable viewport emulation (use OS window size).
         locale: Browser locale, e.g. "en-US".
         timezone: IANA timezone (e.g. 'America/New_York').
         color_scheme: Color scheme preference — 'light', 'dark', or 'no-preference'.
@@ -1236,16 +1193,13 @@ async def launch_context_async(
     browser = await launch_async(headless=headless, proxy=proxy, args=args, stealth_args=stealth_args,
                                  timezone=timezone, locale=locale, extension_paths=extension_paths,
                                  license_key=license_key, browser_version=browser_version,
-                                 release_channel=release_channel,
-                                 # Caller chose a viewport geometry → don't also auto-maximize
-                                 # the window (mirrors the persistent-context path + JS).
-                                 _suppress_maximize=(viewport is not _VIEWPORT_UNSET or "no_viewport" in kwargs))
+                                 release_channel=release_channel)
 
     # Catch BaseException (not just Exception) so that asyncio.CancelledError
     # triggers browser cleanup — otherwise the underlying Chromium process
     # leaks when the awaiting task is cancelled.
     try:
-        context = await browser.new_context(**_context_kwargs(user_agent, viewport, color_scheme, kwargs))
+        context = await browser.new_context(**_context_kwargs(user_agent, color_scheme, kwargs))
     except BaseException:
         try:
             await browser.close()

@@ -106,72 +106,33 @@ async def test_default_no_viewport_helper_async():
 
 @patch("cloakbrowser.browser.ensure_binary", return_value="/fake/chrome")
 @patch("cloakbrowser.browser.launch")
-def test_conflicting_viewport_kwargs_deduped(mock_launch, _mock_bin):
-    """If a caller forces no_viewport via **kwargs alongside viewport=, only one
-    reaches Playwright (which rejects both). The explicit kwargs value wins."""
-    browser, context = _make_mock_browser()
+@pytest.mark.parametrize("kwargs", [
+    {"viewport": {"width": 1280, "height": 720}},
+    {"no_viewport": False},
+])
+def test_viewport_size_raises_before_launch(mock_launch, _mock_bin, kwargs):
+    """A viewport size was removed: it raises before any browser starts."""
+    from cloakbrowser.browser import launch_context
+    with pytest.raises(TypeError, match="--window-size"):
+        launch_context(**kwargs)
+    mock_launch.assert_not_called()
+
+
+@patch("cloakbrowser.browser.ensure_binary", return_value="/fake/chrome")
+@patch("cloakbrowser.browser.launch")
+@pytest.mark.parametrize("kwargs", [{"viewport": None}, {"no_viewport": True}, {"no_viewport": None}])
+def test_no_viewport_spellings_match_default(mock_launch, _mock_bin, kwargs):
+    """viewport=None / no_viewport=True only ask for the default: accepted, and
+    Playwright gets no_viewport=True (None alone would mean 1280x720)."""
+    browser, _ = _make_mock_browser()
     mock_launch.return_value = browser
 
     from cloakbrowser.browser import launch_context
-    launch_context(viewport={"width": 1280, "height": 800}, no_viewport=True)
+    launch_context(**kwargs)
 
     ctx_kwargs = browser.new_context.call_args[1]
-    assert ctx_kwargs.get("no_viewport") is True
+    assert ctx_kwargs["no_viewport"] is True
     assert "viewport" not in ctx_kwargs
-
-
-@patch("cloakbrowser.browser.ensure_binary", return_value="/fake/chrome")
-@patch("cloakbrowser.browser.launch")
-def test_custom_viewport(mock_launch, _mock_bin):
-    """Custom viewport is honored."""
-    browser, context = _make_mock_browser()
-    mock_launch.return_value = browser
-
-    from cloakbrowser.browser import launch_context
-    custom = {"width": 1280, "height": 720}
-    launch_context(viewport=custom)
-
-    ctx_kwargs = browser.new_context.call_args
-    assert ctx_kwargs[1]["viewport"] == custom
-
-
-@patch("cloakbrowser.browser.ensure_binary", return_value="/fake/chrome")
-@patch("cloakbrowser.browser.launch")
-def test_default_does_not_suppress_maximize(mock_launch, _mock_bin):
-    """No explicit viewport → let launch() auto-maximize (parity with JS/.NET)."""
-    browser, _ = _make_mock_browser()
-    mock_launch.return_value = browser
-
-    from cloakbrowser.browser import launch_context
-    launch_context()
-
-    assert mock_launch.call_args.kwargs["_suppress_maximize"] is False
-
-
-@patch("cloakbrowser.browser.ensure_binary", return_value="/fake/chrome")
-@patch("cloakbrowser.browser.launch")
-def test_explicit_viewport_suppresses_maximize(mock_launch, _mock_bin):
-    """Caller chose a viewport → suppress auto --start-maximized (parity with JS/.NET)."""
-    browser, _ = _make_mock_browser()
-    mock_launch.return_value = browser
-
-    from cloakbrowser.browser import launch_context
-    launch_context(viewport={"width": 800, "height": 600})
-
-    assert mock_launch.call_args.kwargs["_suppress_maximize"] is True
-
-
-@patch("cloakbrowser.browser.ensure_binary", return_value="/fake/chrome")
-@patch("cloakbrowser.browser.launch")
-def test_no_viewport_kwarg_suppresses_maximize(mock_launch, _mock_bin):
-    """Explicit no_viewport also counts as a chosen geometry → suppress."""
-    browser, _ = _make_mock_browser()
-    mock_launch.return_value = browser
-
-    from cloakbrowser.browser import launch_context
-    launch_context(no_viewport=True)
-
-    assert mock_launch.call_args.kwargs["_suppress_maximize"] is True
 
 
 @patch("cloakbrowser.browser.ensure_binary", return_value="/fake/chrome")
@@ -496,3 +457,18 @@ async def test_async_cancellation_closes_browser(mock_launch_async, _mock_bin):
         await launch_context_async()
 
     browser.close.assert_called_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("fn_name", ["launch_context_async", "launch_persistent_context_async"])
+@pytest.mark.parametrize("kwargs", [{"viewport": {"width": 800, "height": 600}}, {"no_viewport": False}])
+async def test_async_launchers_reject_viewport_size(fn_name, kwargs):
+    """The async launchers raise on a viewport size before building or launching."""
+    import cloakbrowser.browser as b
+
+    args = ("/tmp/profile",) if "persistent" in fn_name else ()
+    with patch.object(b, "build_launch_options") as build, patch.object(b, "launch_async") as launch_async:
+        with pytest.raises(TypeError, match="--window-size"):
+            await getattr(b, fn_name)(*args, **kwargs)
+    build.assert_not_called()
+    launch_async.assert_not_called()

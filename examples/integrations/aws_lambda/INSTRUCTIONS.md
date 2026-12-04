@@ -77,7 +77,6 @@ Only `url` is required. Everything else is optional.
 | `geoip` | bool | `false` — auto timezone+locale from proxy IP |
 | `timezone` | str | none — IANA tz, e.g. `"America/New_York"` |
 | `locale` | str | none — BCP-47, e.g. `"en-US"` |
-| `viewport` | `{width,height}` | `1920x947` (cloakbrowser default) |
 | `user_agent` | str | none |
 
 ### Navigation

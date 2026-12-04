@@ -362,8 +362,7 @@ var page = await ctx.NewPageAsync();
 | `Args` | `List<string>` | `[]` | extra Chromium flags (e.g. `--fingerprint-webrtc-ip=auto`) |
 | `Locale` | `string` | `null` | BCP 47 locale -> `--lang`, `--fingerprint-locale` |
 | `Timezone` | `string` | `null` | IANA timezone -> `--fingerprint-timezone` |
-| `Viewport` | `(int,int)` | - | fixed viewport size; unset = no emulated viewport (tracks the real window) |
-| `NoViewport` | `bool` | `false` | disable viewport emulation (track the real window) |
+| `NoViewport` | `bool` | `false` | no effect: there is never an emulated viewport, the page follows the window. For a custom size pass `Args = new List<string> { "--window-size=W,H" }` |
 | `ColorScheme` | `string` | - | `light` / `dark` |
 | `LicenseKey` | `string` | `null` | License key, free or paid (or `CLOAKBROWSER_LICENSE_KEY` env / `~/.cloakbrowser/license.key`) |
 | `BrowserVersion` | `string` | `null` | Pin an exact Chromium version (e.g. `"156.0.8078.47.1"`). Also reads from `CLOAKBROWSER_VERSION` env var. Paid Pro key only. |

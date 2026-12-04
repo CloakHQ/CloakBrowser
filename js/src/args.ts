@@ -68,13 +68,9 @@ export function buildArgs(options: LaunchOptions): string[] {
   }
 
   // Open maximized (real Chrome overwhelmingly runs maximized) so the window
-  // fills the spoofed screen. Skipped if the caller chose a window geometry or an
-  // explicit viewport (Playwright `viewport` / Puppeteer `defaultViewport`).
-  // viewport lives on LaunchContextOptions; present at runtime for the
-  // persistent-context path, absent for plain launch. Read defensively.
-  const explicitViewport =
-    (options as { viewport?: unknown }).viewport !== undefined ||
-    options.launchOptions?.defaultViewport !== undefined;
+  // fills the spoofed screen. Skipped if the caller chose a window geometry or a
+  // raw Puppeteer `defaultViewport` size; `defaultViewport: null` is our default.
+  const explicitViewport = options.launchOptions?.defaultViewport != null;
   const hasWindowFlag = ["--start-maximized", "--window-size", "--window-position"].some(
     k => seen.has(k)
   );

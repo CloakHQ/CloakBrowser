@@ -79,7 +79,7 @@ static async Task Humanize()
 }
 
 // ---------------------------------------------------------------------------
-// Context with viewport, user agent, locale, timezone.
+// Context with window size, locale, timezone, color scheme.
 // ---------------------------------------------------------------------------
 static async Task Context()
 {
@@ -88,7 +88,7 @@ static async Task Context()
         Headless = true,
         Locale = "en-US",
         Timezone = "America/New_York",
-        Viewport = (1280, 800),
+        Args = new List<string> { "--window-size=1280,800" },
         ColorScheme = "dark",
     });
     var page = await ctx.NewPageAsync();

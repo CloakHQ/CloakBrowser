@@ -286,11 +286,11 @@ describe("buildArgs --start-maximized", () => {
     expect(args).not.toContain("--start-maximized");
     expect(args).toContain("--window-size=1000,800");
   });
-  it("is suppressed by an explicit viewport", () => {
-    const args = _buildArgsForTest({
-      viewport: { width: 800, height: 600 },
-    } as Parameters<typeof _buildArgsForTest>[0]);
-    expect(args).not.toContain("--start-maximized");
+  it("is suppressed by a raw Puppeteer defaultViewport size, not by null", () => {
+    const sized = _buildArgsForTest({ launchOptions: { defaultViewport: { width: 800, height: 600 } } });
+    expect(sized).not.toContain("--start-maximized");
+    const none = _buildArgsForTest({ launchOptions: { defaultViewport: null } });
+    expect(none).toContain("--start-maximized");
   });
   it("does not double a user-supplied --start-maximized", () => {
     const args = _buildArgsForTest({

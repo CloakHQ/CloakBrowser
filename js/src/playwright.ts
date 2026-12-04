@@ -55,6 +55,22 @@ function filterStealthCtxOptions(ctx?: BrowserContextOptions): Partial<BrowserCo
   return rest;
 }
 
+/** A viewport size was removed: throw before anything launches. Plain JS callers
+ * bypass the `viewport?: null` type, and `contextOptions` / `launchOptions` reach
+ * Playwright as is (the persistent launch spreads both into one options object). */
+function rejectViewport(options: LaunchContextOptions): void {
+  const ctx = options.contextOptions as { viewport?: unknown } | undefined;
+  const launch = options.launchOptions as { viewport?: unknown } | undefined;
+  for (const v of [(options as { viewport?: unknown }).viewport, ctx?.viewport, launch?.viewport]) {
+    if (v != null) {
+      throw new TypeError(
+        "The 'viewport' option has been removed: the page follows the browser window, " +
+        "which opens maximized to the screen. For a custom size pass args: ['--window-size=W,H']."
+      );
+    }
+  }
+}
+
 /**
  * Build Playwright BrowserContext options for CloakBrowser without launching a browser
  * or creating a context.
@@ -65,16 +81,15 @@ function filterStealthCtxOptions(ctx?: BrowserContextOptions): Partial<BrowserCo
 export function buildContextOptions(
   options: LaunchContextOptions = {}
 ): BrowserContextOptions {
-  // Default viewport=null (no emulation): headed, the page tracks the real
-  // window (outerWidth >= innerWidth stays coherent); headless, the binary
-  // reports coherent dimensions itself. Explicit viewport (incl. null) wins.
-  const viewport = options.viewport !== undefined ? options.viewport : null;
+  rejectViewport(options);
   return {
     // contextOptions first — explicit wrapper fields below override it.
     // filterStealthCtxOptions strips locale/timezoneId to prevent CDP detection.
     ...filterStealthCtxOptions(options.contextOptions),
     ...(options.userAgent ? { userAgent: options.userAgent } : {}),
-    viewport,
+    // No emulation: headed, the page tracks the real window; headless, the
+    // binary reports coherent dimensions itself.
+    viewport: null,
     ...(options.colorScheme ? { colorScheme: options.colorScheme } : {}),
   } as BrowserContextOptions;
 }
@@ -244,7 +259,6 @@ function applyDefaultNoViewport(browser: Browser): void {
  * import { launchContext } from 'cloakbrowser';
  * const context = await launchContext({
  *   userAgent: 'Mozilla/5.0...',
- *   viewport: { width: 1920, height: 1080 },
  * });
  * const page = await context.newPage();
  * await page.goto('https://example.com');
@@ -254,6 +268,7 @@ function applyDefaultNoViewport(browser: Browser): void {
 export async function launchContext(
   options: LaunchContextOptions = {}
 ): Promise<BrowserContext> {
+  rejectViewport(options);
   options = resolveTimezone(options);
   // Resolve geoip BEFORE launch() to avoid double-resolution
   const { exitIp, ...resolved } = await maybeResolveGeoip(options);
@@ -328,6 +343,7 @@ export async function launchContext(
 export async function launchPersistentContext(
   options: LaunchPersistentContextOptions
 ): Promise<BrowserContext> {
+  rejectViewport(options);
   options = resolveTimezone(options);
   const { chromium } = await import("playwright-core");
 
@@ -345,6 +361,8 @@ export async function launchPersistentContext(
     context = await chromium.launchPersistentContext(options.userDataDir, {
       ...buildContextOptions(options),
       ...launchOptions,
+      // Last, so a raw launchOptions.viewport (even undefined) can't restore emulation.
+      viewport: null,
     });
   } catch (err) {
     throw licenseErrorFrom(err, denialPath) ?? err;

@@ -12,7 +12,6 @@ Event schema (all fields except `url` are optional):
         geoip               bool             False — auto timezone+locale from proxy IP
         timezone            str              IANA tz, e.g. "America/New_York"
         locale              str              BCP-47, e.g. "en-US"
-        viewport            {width,height}   defaults to 1920x947 (cloakbrowser DEFAULT_VIEWPORT)
         user_agent          str              custom UA (rare — cloakbrowser sets one already)
 
     Navigation options (passed to page.goto):
@@ -127,8 +126,7 @@ def _build_launch_kwargs(event: dict) -> dict:
     """Translate the event dict into kwargs for launch_context_async.
 
     Only includes keys explicitly set in the event so cloakbrowser's defaults
-    (DEFAULT_VIEWPORT etc.) kick in when fields are absent — passing
-    viewport=None would *disable* viewport emulation, which we don't want.
+    kick in when fields are absent.
     """
     kwargs: dict = {
         "headless": False,  # always headed via Xvfb
@@ -142,7 +140,7 @@ def _build_launch_kwargs(event: dict) -> dict:
         ],
     }
     for key in ("proxy", "humanize", "human_preset", "geoip",
-                "timezone", "locale", "viewport", "user_agent"):
+                "timezone", "locale", "user_agent"):
         if key in event:
             kwargs[key] = event[key]
     return kwargs

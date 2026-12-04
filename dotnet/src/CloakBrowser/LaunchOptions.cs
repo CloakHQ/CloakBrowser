@@ -62,13 +62,6 @@ public class LaunchOptions
     /// <c>CLOAKBROWSER_RELEASE_CHANNEL</c> environment variable.
     /// </summary>
     public string? ReleaseChannel { get; set; }
-
-    /// <summary>
-    /// Internal: suppress the auto <c>--start-maximized</c> flag. Set by the context
-    /// launchers when the caller chose a viewport geometry, so the window is not also
-    /// maximized. Mirrors Python <c>_suppress_maximize</c> / JS <c>explicitViewport</c>.
-    /// </summary>
-    internal bool SuppressMaximize { get; set; }
 }
 
 /// <summary>Options for context-producing launchers (adds context-level emulation settings).</summary>
@@ -77,10 +70,11 @@ public class LaunchContextOptions : LaunchOptions
     /// <summary>Custom user agent string.</summary>
     public string? UserAgent { get; set; }
 
-    /// <summary>Viewport size. Null means no emulated viewport (headed tracks the real window; headless reports the binary's own dimensions).</summary>
+    /// <summary>Removed: the page follows the browser window, which opens maximized to the screen.</summary>
+    [Obsolete("Viewport has been removed: the page follows the browser window, which opens maximized to the screen. For a custom size pass Args = [\"--window-size=W,H\"].", error: true)]
     public (int Width, int Height)? Viewport { get; set; }
 
-    /// <summary>Disable viewport emulation (use the OS window size).</summary>
+    /// <summary>No emulated viewport. Kept so existing code compiles; it is the default and the only option.</summary>
     public bool NoViewport { get; set; }
 
     /// <summary>Color scheme preference: <c>light</c>, <c>dark</c>, or <c>no-preference</c>.</summary>
