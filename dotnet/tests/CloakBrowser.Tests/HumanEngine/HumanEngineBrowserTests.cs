@@ -345,7 +345,8 @@ public class HumanEngineBrowserTests : IClassFixture<EngineFixture>, IAsyncLifet
     public async Task Scroll_overshoot_wheels_past_the_target_and_back()
     {
         var p = await OpenWith(new() { ["scroll_overshoot_chance"] = 1.0, ["scroll_overshoot_px"] = new[] { 120.0, 120.0 } });
-        await p.SetViewportSizeAsync(800, 300);
+        // A spacer, not a viewport override, puts #chk below the fold.
+        await p.EvaluateAsync("() => document.body.insertAdjacentHTML('afterbegin', `<div style=\"height: ${2 * innerHeight}px\"></div>`)");
         await Reset(p);
         await p.ClickAsync("#chk");
         var dys = (await Events(p, "wheel")).Select(e => e.GetProperty("dy").GetDouble()).ToList();
@@ -372,7 +373,6 @@ public class HumanEngineBrowserTests : IClassFixture<EngineFixture>, IAsyncLifet
     public async Task Scroller_follows_the_containing_block_chain(string body, bool clipped)
     {
         var p = await Open();
-        await p.SetViewportSizeAsync(390, 844);
         await p.GotoAsync("data:text/html," + Uri.EscapeDataString(CbCss + body));
         await p.EvaluateAsync("() => { window.__clicks = 0; document.getElementById('t').addEventListener('click', () => window.__clicks++); }");
         await p.ClickAsync("#t", new() { Timeout = 5000 });

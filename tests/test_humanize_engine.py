@@ -605,7 +605,9 @@ def test_mistypes_are_corrected_and_skip_masked_fields(browser, site):
 
 
 def test_scroll_overshoot_wheels_back(page):
-    page.set_viewport_size({"width": 800, "height": 300})
+    # A spacer, not a viewport override, puts #chk below the fold.
+    page.evaluate("""() => document.body.insertAdjacentHTML('afterbegin',
+        `<div style="height: ${2 * innerHeight}px"></div>`)""")
     reset(page)
     page.click("#chk", human_config={"scroll_overshoot_chance": 1.0, "scroll_overshoot_px": (120, 120)})
     dys = [e["dy"] for e in events(page, "wheel")]
@@ -741,7 +743,6 @@ def test_scroller_follows_the_containing_block_chain(page, name):
     scroller; a fixed modal that is a DOM child of a scrolling panel is on
     screen and must be clicked, not retried as 'outside of the viewport'."""
     body, clipped = _CB_CASES[name]
-    page.set_viewport_size({"width": 390, "height": 844})
     page.goto("data:text/html," + urllib.parse.quote(_CB_CSS + body))
     page.evaluate("""() => { window.__clicks = 0;
         document.getElementById('t').addEventListener('click', () => __clicks++); }""")

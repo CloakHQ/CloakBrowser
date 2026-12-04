@@ -18,7 +18,6 @@ describe.skipIf(!process.env.CLOAKBROWSER_BINARY_PATH)('humanize: Puppeteer (rea
   const open = async (b: Browser = browser): Promise<Page> => {
     const page = await b.newPage();
     pages.push(page);
-    await page.setViewport({ width: 1280, height: 720 });
     await page.goto(srv.url + 'index.html');
     return page;
   };
@@ -61,10 +60,10 @@ describe.skipIf(!process.env.CLOAKBROWSER_BINARY_PATH)('humanize: Puppeteer (rea
   });
 
   it('frame.click / type / hover resolve inside the frame (#184)', async () => {
-    // Tall viewport: the frame input is already in view, so no wheel scroll can
-    // land over the iframe (known gap: Puppeteer's scroll may wheel the iframe).
+    // Bring the iframe into view first, so no wheel scroll can land over it
+    // (known gap: Puppeteer's scroll may wheel the iframe).
     const page = await open();
-    await page.setViewport({ width: 1280, height: 1400 });
+    await page.evaluate(() => document.querySelector('iframe[name="f"]')!.scrollIntoView());
     const f = await frameOf(page);
     await reset(f);
     await f.click('#finput');

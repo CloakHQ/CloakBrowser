@@ -901,10 +901,12 @@ describeIfSlow("stealth browser: selector parity and target identity", () => {
 });
 
 // page.setContent timed out in local runs of this test, so the page is loaded as a data: URL.
+// The left block ends 200 px before the window edge, so only 200 px of the target
+// is on screen at any window width.
 const WIDE_ROW_HTML = `
   <body style="margin:0">
     <div style="display:flex">
-      <div style="min-width:800px">left</div>
+      <div style="min-width:calc(100vw - 200px)">left</div>
       <button id="target" style="min-width:800px"
               onclick="this.textContent = 'CLICKED'">right</button>
     </div>
@@ -915,7 +917,7 @@ describeIfSlow("stealth browser: horizontal scroll into view (#521)", () => {
     const { launch } = await import("../src/index.js");
     const browser = await launch({ headless: true, humanize: true });
     try {
-      const page = await browser.newPage({ viewport: { width: 1000, height: 700 } });
+      const page = await browser.newPage();
       await page.goto("data:text/html," + encodeURIComponent(WIDE_ROW_HTML));
       await page.click("#target", { timeout: 5000 });
       expect(await page.locator("#target").textContent()).toBe("CLICKED");

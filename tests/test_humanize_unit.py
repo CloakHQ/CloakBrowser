@@ -643,10 +643,12 @@ class TestBrowserIframeHumanizeAsync:
 
 
 # page.set_content timed out in local runs of this test, so the page is loaded as a data: URL.
+# The left block ends 200 px before the window edge, so only 200 px of the target
+# is on screen at any window width.
 _WIDE_ROW_HTML = """
 <body style="margin:0">
   <div style="display:flex">
-    <div style="min-width:800px">left</div>
+    <div style="min-width:calc(100vw - 200px)">left</div>
     <button id="target" style="min-width:800px"
             onclick="this.textContent = 'CLICKED'">right</button>
   </div>
@@ -664,7 +666,7 @@ class TestBrowserHorizontalScroll:
         from cloakbrowser import launch
         browser = launch(headless=True, humanize=True, geoip=False)
         try:
-            page = browser.new_page(viewport={"width": 1000, "height": 700})
+            page = browser.new_page()
             page.goto("data:text/html," + quote(_WIDE_ROW_HTML))
             page.click("#target", timeout=5000)
             assert page.locator("#target").text_content() == "CLICKED"
@@ -676,7 +678,7 @@ class TestBrowserHorizontalScroll:
         from cloakbrowser import launch_async
         browser = await launch_async(headless=True, humanize=True, geoip=False)
         try:
-            page = await browser.new_page(viewport={"width": 1000, "height": 700})
+            page = await browser.new_page()
             await page.goto("data:text/html," + quote(_WIDE_ROW_HTML))
             await page.click("#target", timeout=5000)
             assert await page.locator("#target").text_content() == "CLICKED"

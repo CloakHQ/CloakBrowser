@@ -2242,10 +2242,12 @@ describeIfSlow("Puppeteer stealth browser: focus() uses click", () => {
   }, 30000);
 });
 
+// The left block ends 200 px before the window edge, so only 200 px of the target
+// is on screen at any window width.
 const WIDE_ROW_HTML = `
   <body style="margin:0">
     <div style="display:flex">
-      <div style="min-width:800px">left</div>
+      <div style="min-width:calc(100vw - 200px)">left</div>
       <button id="target" style="min-width:800px"
               onclick="this.textContent = 'CLICKED'">right</button>
     </div>
@@ -2257,7 +2259,6 @@ describeIfSlow("Puppeteer stealth browser: horizontal scroll into view (#521)", 
     const browser = await launch({ humanize: true, headless: true });
     try {
       const page = await browser.newPage();
-      await page.setViewport({ width: 1000, height: 700 });
       await page.setContent(WIDE_ROW_HTML);
       await page.click("#target");
       await sleep(500);
