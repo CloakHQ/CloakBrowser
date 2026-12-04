@@ -8,6 +8,10 @@ Changes are tagged: **[wrapper]** for Python/JS wrapper, **[binary]** for Chromi
 
 ## [Unreleased]
 
+**Breaking: the JavaScript wrapper now requires Node.js 22.12 or newer.** Node.js 20 reached end of life on 2026-04-30. To stay on Node.js 20, pin `npm install cloakbrowser@0.7.4`.
+
+- **[wrapper]** The `tar` dependency moves to version 8, which fixes 20 security advisories in archive extraction. The wrapper only extracts its own binary archive after verifying its signature. JavaScript
+
 ## [0.7.4] — 2026-12-03
 
 - **[wrapper]** `geoip` and `--fingerprint-webrtc-ip=auto` work with a proxy URL that has a raw `%` in its credentials, like `http://user:100%sure@host:8080`. The browser already accepted it, but the exit-IP lookup threw `URI malformed` for a SOCKS5 proxy and never reached an HTTP proxy. JavaScript (#670)

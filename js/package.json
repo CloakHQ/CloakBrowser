@@ -55,7 +55,7 @@
   },
   "homepage": "https://github.com/CloakHQ/cloakbrowser#javascript--nodejs",
   "engines": {
-    "node": "^20.19.0 || >=22.12.0"
+    "node": ">=22.12.0"
   },
   "peerDependencies": {
     "mmdb-lib": ">=2.0.0",
@@ -78,7 +78,7 @@
     }
   },
   "dependencies": {
-    "tar": "^7.0.0"
+    "tar": "^8.0.2"
   },
   "devDependencies": {
     "@types/node": "^26.0.1",
