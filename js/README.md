@@ -140,6 +140,9 @@ const ctx = await launchPersistentContext({
 const page = ctx.pages()[0] || await ctx.newPage();
 await page.goto('https://example.com');
 await ctx.close();  // profile saved — reuse same path to restore state
+
+// The window opens maximized and the page follows it. Custom size:
+const sized = await launch({ args: ['--window-size=1280,800'] });
 ```
 
 ### Auto Timezone/Locale from Proxy IP

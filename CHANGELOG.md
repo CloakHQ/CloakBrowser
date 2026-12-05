@@ -6,7 +6,7 @@ Changes are tagged: **[wrapper]** for Python/JS wrapper, **[binary]** for Chromi
 
 ---
 
-## [Unreleased]
+## [0.8.0] — 2026-12-05
 
 **Breaking: the JavaScript wrapper now requires Node.js 22.12 or newer.** Node.js 20 reached end of life on 2026-04-30. To stay on Node.js 20, pin `npm install cloakbrowser@0.7.4`.
 
