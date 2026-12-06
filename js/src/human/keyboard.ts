@@ -306,7 +306,8 @@ function isUpperCase(ch: string): boolean {
  *
  * @param cdpSession - If provided, shift symbols use CDP Input.dispatchKeyEvent
  *   producing isTrusted=true events with no evaluate stack trace.
- *   If null/undefined, falls back to page.evaluate (detectable).
+ *   If null/undefined, lazily acquires a CDP session from `page.context()` when
+ *   typing shift symbols and falls back to native `raw.down/up` (never `page.evaluate`).
  */
 export async function humanType(
   page: Page,
@@ -316,41 +317,65 @@ export async function humanType(
   cdpSession?: CDPSession | null,
 ): Promise<void> {
   const chars = [...text]; // Handle emoji surrogate pairs correctly
+  let activeCdp: CDPSession | null = cdpSession ?? null;
+  let ownedCdp: CDPSession | null = null;
 
-  for (let i = 0; i < chars.length; i++) {
-    const ch = chars[i];
+  if (!activeCdp && chars.some((ch) => SHIFT_SYMBOLS.has(ch))) {
+    try {
+      const ctx = typeof page?.context === 'function' ? page.context() : null;
+      if (ctx && typeof ctx.newCDPSession === 'function') {
+        ownedCdp = await ctx.newCDPSession(page);
+        activeCdp = ownedCdp;
+      }
+    } catch {
+      // CDP unavailable (e.g. non-Chromium or closed page); fall back to raw.down/up
+    }
+  }
 
-    // Non-ASCII characters (Cyrillic, CJK, emoji) — use insertText
-    if (!isAscii(ch)) {
-      await sleep(keyHold(cfg));
-      await raw.insertText(ch);
+  try {
+    for (let i = 0; i < chars.length; i++) {
+      const ch = chars[i];
+
+      // Non-ASCII characters (Cyrillic, CJK, emoji) — use insertText
+      if (!isAscii(ch)) {
+        await sleep(keyHold(cfg));
+        await raw.insertText(ch);
+        if (i < chars.length - 1) {
+          await interCharDelay(cfg);
+        }
+        continue;
+      }
+
+      // Mistype chance — only for ASCII alphanumeric
+      if (Math.random() < cfg.mistype_chance && /^[a-zA-Z0-9]$/.test(ch)) {
+        const wrong = getNearbyKey(ch);
+        await typeNormalChar(raw, wrong, cfg);
+        await sleep(randRange(cfg.mistype_delay_notice));
+        await raw.down('Backspace');
+        await sleep(keyHold(cfg));
+        await raw.up('Backspace');
+        await sleep(randRange(cfg.mistype_delay_correct));
+      }
+
+      if (isUpperCase(ch)) {
+        await typeShiftedChar(raw, ch, cfg);
+      } else if (SHIFT_SYMBOLS.has(ch)) {
+        await typeShiftSymbol(page, raw, ch, cfg, activeCdp);
+      } else {
+        await typeNormalChar(raw, ch, cfg);
+      }
+
       if (i < chars.length - 1) {
         await interCharDelay(cfg);
       }
-      continue;
     }
-
-    // Mistype chance — only for ASCII alphanumeric
-    if (Math.random() < cfg.mistype_chance && /^[a-zA-Z0-9]$/.test(ch)) {
-      const wrong = getNearbyKey(ch);
-      await typeNormalChar(raw, wrong, cfg);
-      await sleep(randRange(cfg.mistype_delay_notice));
-      await raw.down('Backspace');
-      await sleep(keyHold(cfg));
-      await raw.up('Backspace');
-      await sleep(randRange(cfg.mistype_delay_correct));
-    }
-
-    if (isUpperCase(ch)) {
-      await typeShiftedChar(raw, ch, cfg);
-    } else if (SHIFT_SYMBOLS.has(ch)) {
-      await typeShiftSymbol(page, raw, ch, cfg, cdpSession);
-    } else {
-      await typeNormalChar(raw, ch, cfg);
-    }
-
-    if (i < chars.length - 1) {
-      await interCharDelay(cfg);
+  } finally {
+    if (ownedCdp && typeof ownedCdp.detach === 'function') {
+      try {
+        await ownedCdp.detach();
+      } catch {
+        // Ignore detach errors if page closed during typing
+      }
     }
   }
 }
@@ -378,11 +403,10 @@ async function typeShiftedChar(raw: RawKeyboard, ch: string, cfg: HumanConfig): 
  *   Uses CDP Input.dispatchKeyEvent → isTrusted=true, clean stack.
  *
  * Fallback path (no cdpSession):
- *   Uses raw.insertText + page.evaluate to dispatch synthetic KeyboardEvent.
- *   Detectable via isTrusted=false and evaluate stack frame.
+ *   Uses native raw.down/up while holding Shift → isTrusted=true, no page.evaluate.
  */
 async function typeShiftSymbol(
-  page: Page,
+  _page: Page,
   raw: RawKeyboard,
   ch: string,
   cfg: HumanConfig,
@@ -418,17 +442,12 @@ async function typeShiftSymbol(
     await sleep(Math.max(0, randRange(cfg.shift_up_delay)));
     await raw.up('Shift');
   } else {
-    // --- Fallback path: page.evaluate (detectable) ---
+    // --- Fallback path: native keyboard down/up (isTrusted=true, no page.evaluate) ---
     await raw.down('Shift');
     await sleep(randLog(cfg.shift_down_delay));
-    await raw.insertText(ch);
-    await page.evaluate((key: string) => {
-      const el = document.activeElement;
-      if (el) {
-        el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
-        el.dispatchEvent(new KeyboardEvent('keyup', { key, bubbles: true }));
-      }
-    }, ch);
+    await raw.down(ch);
+    await sleep(keyHold(cfg));
+    await raw.up(ch);
     await sleep(Math.max(0, randRange(cfg.shift_up_delay)));
     await raw.up('Shift');
   }

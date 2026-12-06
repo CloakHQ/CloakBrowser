@@ -14,7 +14,7 @@ import type { Page, CDPSession } from 'puppeteer-core';
 import { RawKeyboard } from '../human/mouse.js';
 import type { HumanConfig } from '../human/config.js';
 import { randRange, sleep } from '../human/config.js';
-import { Typist, type TypistKeys } from '../human/keyboard.js';
+import { SHIFT_SYMBOLS, Typist, type TypistKeys } from '../human/keyboard.js';
 
 
 const NEARBY_KEYS: Record<string, string> = {
@@ -55,6 +55,21 @@ export async function humanType(
   cfg: HumanConfig,
   cdpSession?: CDPSession | null,
 ): Promise<void> {
+  const chars = [...text];
+  let activeCdp: CDPSession | null = cdpSession ?? null;
+  let ownedCdp: CDPSession | null = null;
+
+  if (!activeCdp && chars.some((ch) => SHIFT_SYMBOLS.has(ch))) {
+    try {
+      if (typeof page?.createCDPSession === 'function') {
+        ownedCdp = await page.createCDPSession();
+        activeCdp = ownedCdp;
+      }
+    } catch {
+      // CDP unavailable; fall back to native raw.down/up
+    }
+  }
+
   // Same key timeline as the Playwright engine: log-normal holds, rollover,
   // Shift usually released before the letter.
   const keys: TypistKeys = {
@@ -62,25 +77,20 @@ export async function humanType(
     up: (k) => raw.up(k),
     insertText: (t) => raw.insertText(t),
     cdp: async (params) => {
-      if (cdpSession) {
-        await cdpSession.send('Input.dispatchKeyEvent', params);
+      if (activeCdp) {
+        await activeCdp.send('Input.dispatchKeyEvent', params);
       } else if (params.type === 'keyDown') {
-        // No CDP session: insert the symbol and fire synthetic key events
-        // (detectable via isTrusted=false).
-        await raw.insertText(params.key);
-        await page.evaluate((key: string) => {
-          const el = document.activeElement;
-          if (el) {
-            el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
-            el.dispatchEvent(new KeyboardEvent('keyup', { key, bubbles: true }));
-          }
-        }, params.key);
+        // No CDP session: use native keyboard events instead of page.evaluate
+        // synthetic KeyboardEvents (which set isTrusted=false).
+        await raw.down(params.key);
+      } else if (params.type === 'keyUp') {
+        await raw.up(params.key);
       }
     },
   };
   const typist = new Typist(keys, cfg);
   try {
-    for (const ch of [...text]) {
+    for (const ch of chars) {
       // Mistype
       if (isAscii(ch) && /^[a-zA-Z0-9]$/.test(ch) && Math.random() < cfg.mistype_chance) {
         await typist.key(getNearbyKey(ch));
@@ -95,5 +105,12 @@ export async function humanType(
     await typist.finish();
   } finally {
     await typist.releaseAll();
+    if (ownedCdp && typeof ownedCdp.detach === 'function') {
+      try {
+        await ownedCdp.detach();
+      } catch {
+        // Ignore detach errors if page closed during typing
+      }
+    }
   }
 }
