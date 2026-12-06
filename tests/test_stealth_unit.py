@@ -119,8 +119,8 @@ class TestShiftSymbolCDPSync:
 
         raw.insert_text.assert_not_called()
 
-    def test_fallback_path_uses_page_evaluate(self):
-        """When no cdp_session, falls back to page.evaluate (detectable path)."""
+    def test_fallback_path_uses_native_raw_keys_without_page_evaluate(self):
+        """When no cdp_session, falls back to native raw.down/up without page.evaluate."""
         from cloakbrowser.human.keyboard import _type_shift_symbol
 
         cfg = _cfg()
@@ -129,10 +129,40 @@ class TestShiftSymbolCDPSync:
 
         _type_shift_symbol(page, raw, "$", cfg, cdp_session=None)
 
-        page.evaluate.assert_called_once()
-        raw.insert_text.assert_called_once_with("$")
+        page.evaluate.assert_not_called()
+        raw.insert_text.assert_not_called()
         raw.down.assert_any_call("Shift")
+        raw.down.assert_any_call("$")
+        raw.up.assert_any_call("$")
         raw.up.assert_any_call("Shift")
+
+    def test_human_type_lazily_acquires_and_detaches_cdp_session(self):
+        """human_type creates and detaches a CDP session for shift symbols when omitted."""
+        from cloakbrowser.human.keyboard import human_type
+
+        cfg = _cfg()
+        page = MagicMock()
+        raw = MagicMock()
+        cdp = MagicMock()
+        page.context.new_cdp_session.return_value = cdp
+
+        human_type(page, raw, "a@", cfg)
+
+        page.context.new_cdp_session.assert_called_once_with(page)
+        cdp.send.assert_any_call(
+            "Input.dispatchKeyEvent",
+            {
+                "type": "keyDown",
+                "modifiers": 8,
+                "key": "@",
+                "code": "Digit2",
+                "windowsVirtualKeyCode": 50,
+                "text": "@",
+                "unmodifiedText": "@",
+            },
+        )
+        cdp.detach.assert_called_once()
+        page.evaluate.assert_not_called()
 
     def test_cdp_path_all_shift_symbols(self):
         """All 21 shift symbols should work via CDP path without error."""

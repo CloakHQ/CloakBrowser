@@ -149,36 +149,59 @@ def human_type(
     Args:
         cdp_session: If provided, shift symbols use CDP Input.dispatchKeyEvent
             producing isTrusted=true events with no evaluate stack trace.
-            If None, falls back to page.evaluate (detectable).
+            If None, lazily creates a CDP session via ``page.context`` when
+            shift symbols are present, falling back to native ``raw.down/up``
+            (never ``page.evaluate``).
     """
-    for i, ch in enumerate(text):
-        # Non-ASCII characters (Cyrillic, CJK, emoji) — use insertText
-        if not ch.isascii():
-            sleep_ms(key_hold(cfg))
-            raw.insert_text(ch)
+    active_cdp = cdp_session
+    owned_cdp = None
+    if active_cdp is None and any(ch in SHIFT_SYMBOLS for ch in text):
+        try:
+            ctx = getattr(page, "context", None)
+            new_cdp = getattr(ctx, "new_cdp_session", None)
+            if callable(new_cdp):
+                owned_cdp = new_cdp(page)
+                active_cdp = owned_cdp
+        except Exception:
+            owned_cdp = None
+
+    try:
+        for i, ch in enumerate(text):
+            # Non-ASCII characters (Cyrillic, CJK, emoji) — use insertText
+            if not ch.isascii():
+                sleep_ms(key_hold(cfg))
+                raw.insert_text(ch)
+                if i < len(text) - 1:
+                    _inter_char_delay(cfg)
+                continue
+
+            # Mistype chance — only for ASCII alphanumeric
+            if random.random() < cfg.mistype_chance and ch.isalnum():
+                wrong = _get_nearby_key(ch)
+                _type_normal_char(raw, wrong, cfg)
+                sleep_ms(rand_range(cfg.mistype_delay_notice))
+                raw.down("Backspace")
+                sleep_ms(key_hold(cfg))
+                raw.up("Backspace")
+                sleep_ms(rand_range(cfg.mistype_delay_correct))
+
+            if ch.isupper() and ch.isalpha():
+                _type_shifted_char(page, raw, ch, cfg)
+            elif ch in SHIFT_SYMBOLS:
+                _type_shift_symbol(page, raw, ch, cfg, active_cdp)
+            else:
+                _type_normal_char(raw, ch, cfg)
+
             if i < len(text) - 1:
                 _inter_char_delay(cfg)
-            continue
-
-        # Mistype chance — only for ASCII alphanumeric
-        if random.random() < cfg.mistype_chance and ch.isalnum():
-            wrong = _get_nearby_key(ch)
-            _type_normal_char(raw, wrong, cfg)
-            sleep_ms(rand_range(cfg.mistype_delay_notice))
-            raw.down("Backspace")
-            sleep_ms(key_hold(cfg))
-            raw.up("Backspace")
-            sleep_ms(rand_range(cfg.mistype_delay_correct))
-
-        if ch.isupper() and ch.isalpha():
-            _type_shifted_char(page, raw, ch, cfg)
-        elif ch in SHIFT_SYMBOLS:
-            _type_shift_symbol(page, raw, ch, cfg, cdp_session)
-        else:
-            _type_normal_char(raw, ch, cfg)
-
-        if i < len(text) - 1:
-            _inter_char_delay(cfg)
+    finally:
+        if owned_cdp is not None:
+            detach = getattr(owned_cdp, "detach", None)
+            if callable(detach):
+                try:
+                    detach()
+                except Exception:
+                    pass
 
 
 def _type_normal_char(raw: RawKeyboard, ch: str, cfg: HumanConfig) -> None:
@@ -207,8 +230,7 @@ def _type_shift_symbol(
         Uses CDP Input.dispatchKeyEvent → isTrusted=true, clean stack.
 
     Fallback path (no cdp_session):
-        Uses raw.insertText + page.evaluate to dispatch synthetic KeyboardEvent.
-        Detectable via isTrusted=false and evaluate stack frame.
+        Uses native raw.down/up while holding Shift → isTrusted=true, no page.evaluate.
     """
     if cdp_session is not None:
         # --- Stealth path: CDP Input.dispatchKeyEvent ---
@@ -240,20 +262,12 @@ def _type_shift_symbol(
         sleep_ms(max(0.0, rand_range(cfg.shift_up_delay)))
         raw.up("Shift")
     else:
-        # --- Fallback path: page.evaluate (detectable) ---
+        # --- Fallback path: native keyboard down/up (isTrusted=true, no page.evaluate) ---
         raw.down("Shift")
         sleep_ms(rand_log(cfg.shift_down_delay))
-        raw.insert_text(ch)
-        page.evaluate(
-            """(key) => {
-                const el = document.activeElement;
-                if (el) {
-                    el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
-                    el.dispatchEvent(new KeyboardEvent('keyup', { key, bubbles: true }));
-                }
-            }""",
-            ch,
-        )
+        raw.down(ch)
+        sleep_ms(key_hold(cfg))
+        raw.up(ch)
         sleep_ms(max(0.0, rand_range(cfg.shift_up_delay)))
         raw.up("Shift")
 

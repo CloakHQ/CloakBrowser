@@ -307,35 +307,68 @@ describe("typeShiftSymbol CDP vs fallback", () => {
     expect(insertedChars.length).toBe(0);
   });
 
-  it("falls back to page.evaluate when no cdpSession", async () => {
+  it("falls back to native raw.down/up without page.evaluate when CDP is unavailable", async () => {
     const cfg = resolveConfig("default", { mistype_chance: 0 });
-    const { raw, insertedChars } = buildRawKeyboard();
+    const { raw, downKeys, upKeys, insertedChars } = buildRawKeyboard();
     const page = buildMockPage();
+    page.context = undefined;
 
     await humanType(page, raw, "$", cfg, null);
 
-    expect(page.evaluate).toHaveBeenCalled();
-    expect(insertedChars).toContain("$");
+    expect(page.evaluate).not.toHaveBeenCalled();
+    expect(insertedChars).toEqual([]);
+    expect(downKeys).toEqual(["Shift", "$"]);
+    expect(upKeys).toEqual(["$", "Shift"]);
   });
 
-  it("fallback path calls raw.insertText before page.evaluate", async () => {
+  it("fallback path holds Shift around raw.down/up without calling page.evaluate", async () => {
     const cfg = resolveConfig("default", { mistype_chance: 0 });
     const callOrder: string[] = [];
     const raw = {
-      down: vi.fn(async () => { callOrder.push("raw.down"); }),
-      up: vi.fn(async () => { callOrder.push("raw.up"); }),
+      down: vi.fn(async (k: string) => { callOrder.push(`raw.down(${k})`); }),
+      up: vi.fn(async (k: string) => { callOrder.push(`raw.up(${k})`); }),
       type: vi.fn(async () => {}),
       insertText: vi.fn(async () => { callOrder.push("raw.insertText"); }),
     };
     const page = buildMockPage({
       evaluate: vi.fn(async () => { callOrder.push("page.evaluate"); }),
     });
+    page.context = undefined;
 
     await humanType(page, raw, "%", cfg, null);
 
-    const insertIdx = callOrder.indexOf("raw.insertText");
-    const evalIdx = callOrder.indexOf("page.evaluate");
-    expect(insertIdx).toBeLessThan(evalIdx);
+    expect(callOrder).toEqual([
+      "raw.down(Shift)",
+      "raw.down(%)",
+      "raw.up(%)",
+      "raw.up(Shift)",
+    ]);
+  });
+
+  it("lazily acquires and detaches a CDP session when humanType is called without one", async () => {
+    const cfg = resolveConfig("default", { mistype_chance: 0 });
+    const { raw } = buildRawKeyboard();
+    const mockCdp = {
+      send: vi.fn(async () => ({})),
+      detach: vi.fn(async () => {}),
+    };
+    const newCDPSession = vi.fn(async () => mockCdp);
+    const page = buildMockPage();
+    page.context = vi.fn(() => ({ newCDPSession }));
+
+    await humanType(page, raw, "@", cfg);
+
+    expect(newCDPSession).toHaveBeenCalledWith(page);
+    expect(mockCdp.send).toHaveBeenCalledWith(
+      "Input.dispatchKeyEvent",
+      expect.objectContaining({ type: "keyDown", key: "@", modifiers: 8 }),
+    );
+    expect(mockCdp.send).toHaveBeenCalledWith(
+      "Input.dispatchKeyEvent",
+      expect.objectContaining({ type: "keyUp", key: "@", modifiers: 8 }),
+    );
+    expect(mockCdp.detach).toHaveBeenCalledOnce();
+    expect(page.evaluate).not.toHaveBeenCalled();
   });
 
   it("Shift is held during CDP key events", async () => {
