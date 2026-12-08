@@ -1294,6 +1294,13 @@ certutil -d sql:$HOME/.pki/nssdb -A -t C,, -n proxy-ca -i /path/to/proxy-ca.pem
 ```
 
 4. **Proxy credentials are sent after a `407` challenge.** Like regular Chrome, the browser sends the proxy username and password only when the proxy answers `407 Proxy Authentication Required`. If the proxy refuses the connection with another status (for example `403`), the credentials are never sent and the launch fails. curl sends credentials up front, so curl working through the proxy doesn't prove the browser will.
+5. **If the proxy refuses the browser's own connections, put a local relay in front of it.** Some sandboxes run an egress proxy that accepts curl and Python but answers the browser's `CONNECT` with `403` (e.g. `policy_denied`). A local TCP relay gets through:
+
+```bash
+socat TCP-LISTEN:3129,bind=127.0.0.1,reuseaddr,fork TCP:proxy-host:3128 &
+```
+
+Then launch with `proxy="http://user:pass@127.0.0.1:3129"`. Any local TCP relay works (a few lines of Python do the same if `socat` isn't installed).
 
 `cloakbrowser info` shows "Launch: ✓" when the binary runs (`--version`). That check doesn't contact the license server or use your proxy.
 
