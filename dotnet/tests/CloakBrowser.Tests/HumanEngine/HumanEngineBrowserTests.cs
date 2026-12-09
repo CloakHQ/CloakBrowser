@@ -334,6 +334,9 @@ public class HumanEngineBrowserTests : IClassFixture<EngineFixture>, IAsyncLifet
         Assert.Equal("Hello", await Value(p, "#name"));
         await p.FillAsync("#hex", "ab");
         Assert.Equal("ab", await Value(p, "#hex"));
+        await p.FillAsync("#late", "abc");
+        await p.WaitForTimeoutAsync(800); // the field applies each key 700 ms late
+        Assert.Equal("abc", await Value(p, "#late"));
         await Reset(p);
         await p.Locator("#name").PressSequentiallyAsync("AB");
         var bad = (await Events(p, "keydown")).Where(e => e.GetProperty("key").GetString() is { Length: 1 } k

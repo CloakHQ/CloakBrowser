@@ -412,6 +412,9 @@ describe.skipIf(!process.env.CLOAKBROWSER_BINARY_PATH)('humanize engine (real br
     expect(await value(p, '#name')).toBe('Hello');
     await p.fill('#hex', 'ab', typo);
     expect(await value(p, '#hex')).toBe('ab');
+    await p.fill('#late', 'abc', typo);
+    await p.waitForTimeout(800); // the field applies each key 700 ms late
+    expect(await value(p, '#late')).toBe('abc');
     await reset(p);
     await p.locator('#name').pressSequentially('AB', typo);
     const bad = (await events(p, 'keydown')).filter((e) => /^[A-Z]$/.test(e.key) && !e.shift);

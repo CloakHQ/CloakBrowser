@@ -229,6 +229,9 @@ internal sealed partial class HumanEngine
     private static readonly string[] InputStates = { "visible", "enabled", "editable" };
     private static readonly string[] FocusStates = { "visible", "enabled" };
     private static readonly int[] RetryMs = { 0, 20, 100, 100, 500 };
+    // How long a mistyped key may take to show up in a field that applies typed
+    // text late (async or debounced state) before it counts as rejected.
+    private const int LateKeyMs = 1000;
 
     private readonly IPage _page;
     private readonly IRawInput _raw;
