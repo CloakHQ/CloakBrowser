@@ -81,12 +81,12 @@ def _welcome_due(marker: Path, pro: bool) -> bool:
     """
     if not marker.exists():
         return True
-    if pro:
-        return False
     try:
         last = int(marker.read_text().strip())
     except (OSError, ValueError):
         return True
+    if pro:
+        return False
     return (time.time() - last) >= WELCOME_FREE_INTERVAL
 
 
