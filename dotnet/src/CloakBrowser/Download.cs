@@ -91,8 +91,9 @@ public static class Download
     /// <summary>
     /// Whether the welcome banner should be shown now. Pro: once ever (only when
     /// the marker is absent). Free: re-show when the marker is absent or its
-    /// timestamp is older than <see cref="WelcomeFreeInterval"/>. Unreadable or
-    /// legacy empty markers count as stale (due).
+    /// timestamp is older than <see cref="WelcomeFreeInterval"/>. Free only: an
+    /// unreadable or legacy empty marker counts as stale (due). Pro: any existing
+    /// marker counts as shown.
     /// </summary>
     internal static bool WelcomeDue(string marker, bool pro)
     {

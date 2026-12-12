@@ -77,7 +77,8 @@ def _welcome_due(marker: Path, pro: bool) -> bool:
 
     Pro: once ever (only when the marker is absent). Free: re-show when the
     marker is absent or its timestamp is older than WELCOME_FREE_INTERVAL.
-    Unreadable or legacy empty markers count as stale (due).
+    Free only: an unreadable or legacy empty marker counts as stale (due).
+    Pro: any existing marker counts as shown.
     """
     if not marker.exists():
         return True

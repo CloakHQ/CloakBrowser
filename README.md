@@ -120,7 +120,7 @@ npm install cloakbrowser puppeteer-core
 dotnet add package CloakBrowser
 ```
 
-> Community-maintained .NET client built on Microsoft.Playwright. See [`dotnet/README.md`](dotnet/README.md) for the full API.
+> .NET 8 / C# client built on Microsoft.Playwright, mirroring the Python and JS wrappers. See [`dotnet/README.md`](dotnet/README.md) for the full API.
 
 ---
 
@@ -232,7 +232,7 @@ All tests verified against live detection services. Results below are for the la
 | `navigator.webdriver` | `true` | **`false`** | Source-level patch |
 | `navigator.plugins.length` | 0 | **5** | Real plugin list |
 | `window.chrome` | `undefined` | **`object`** | Present like real Chrome |
-| UA string | `HeadlessChrome` | **`Chrome/156.0.0.0`** | No headless leak |
+| UA string | `HeadlessChrome` | **`Chrome/158.0.0.0`** | No headless leak |
 | CDP detection | Detected | **Not detected** | `isAutomatedWithCDP: false` |
 | TLS fingerprint | Mismatch | **Identical to Chrome** | ja3n/ja4/akamai match |
 | | | **Tested against 50+ detection sites** | |
