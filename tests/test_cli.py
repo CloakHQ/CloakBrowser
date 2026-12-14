@@ -314,8 +314,8 @@ def test_free_key_shows_upgrade_hint(capsys):
 
 
 # ---------------------------------------------------------------------------
-# Font probe — the Linux-only Windows/macOS-persona font check. Forces the Linux
-# branch and mocks fc-list so the count is deterministic on any host.
+# Font probe — runs on Linux and native Windows hosts. Forces the host branch
+# and mocks the font count so it is deterministic on any host.
 # ---------------------------------------------------------------------------
 
 
@@ -361,6 +361,24 @@ def test_info_json_includes_mac_font_count_on_linux(capsys):
         _run(Namespace(quick=True, json=True))
     data = json.loads(capsys.readouterr().out)
     assert data["fonts"]["macos"] == [5, 20]
+
+
+def test_info_reports_fonts_on_windows_with_office_nudge(capsys):
+    from cloakbrowser.browser import _OFFICE_FONT_TELLS
+
+    def fake_count(tells):
+        return 0 if tells is _OFFICE_FONT_TELLS else len(tells)
+
+    with (
+        patch("cloakbrowser.__main__.platform.system", return_value="Windows"),
+        patch("cloakbrowser.browser._count_fonts_present", side_effect=fake_count),
+    ):
+        _run(Namespace(quick=True, json=False))
+    out = capsys.readouterr().out
+    assert "Win fonts: ok (8/8)" in out
+    assert "Office fonts: absent (0/10)" in out
+    assert "install the MS Office fonts" in out
+    assert "Mac fonts" not in out  # no macOS persona on a Windows host
 
 
 # ---------------------------------------------------------------------------

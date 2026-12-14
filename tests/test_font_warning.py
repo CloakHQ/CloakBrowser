@@ -138,3 +138,13 @@ def test_warns_on_partial_set(tmp_path, capsys):
     ):
         browser._maybe_warn_windows_fonts(WIN_ARGS)
     assert MSG in capsys.readouterr().err
+
+
+def test_count_uses_powershell_font_families_on_windows():
+    # Windows has no fc-list: the count reads GDI family names via PowerShell.
+    with (
+        patch("platform.system", return_value="Windows"),
+        patch("subprocess.run", side_effect=_fc_list(0, ALL_WIN_FONTS)) as mrun,
+    ):
+        assert browser._count_fonts_present(browser._WINDOWS_FONT_TELLS) == 8
+    assert mrun.call_args.args[0][0] == "powershell"

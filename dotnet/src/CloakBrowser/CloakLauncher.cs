@@ -484,9 +484,8 @@ public static class CloakLauncher
     };
 
     // MS Office supplemental fonts, installed as one atomic block by every Office
-    // install. Roughly half of real Windows machines have this pack and half do
-    // not, so its absence is a perfectly normal Windows setup, NOT a problem —
-    // reported as an informational signal only, never a warning.
+    // install. A browser can only report fonts that are installed, so `info`
+    // nudges to install the pack when it is incomplete.
     internal static readonly string[] OfficeFontTells =
     {
         "MT Extra", "Century", "Century Gothic", "MS Reference Specialty",
@@ -510,34 +509,48 @@ public static class CloakLauncher
 
     internal static bool _fontWarningChecked;
 
+    // Windows has no fc-list. GDI family names, not the Fonts registry key: the
+    // registry omits hidden system fonts such as Marlett.
+    private const string WindowsFontListPs =
+        "Add-Type -AssemblyName System.Drawing; " +
+        "(New-Object System.Drawing.Text.InstalledFontCollection).Families.Name";
+
     /// <summary>
-    /// Count how many tell-tale fonts are installed, via fc-list. Returns the
-    /// number present (0..tells.Length), or null if it can't be determined
-    /// (fc-list missing or errored). Callers must NOT treat null as zero — null
-    /// means "unknown", 0 means "genuinely none installed".
+    /// Count how many tell-tale fonts are installed, via fc-list (PowerShell on
+    /// Windows). Returns the number present (0..tells.Length), or null if it
+    /// can't be determined (lister missing or errored). Callers must NOT treat
+    /// null as zero — null means "unknown", 0 means "genuinely none installed".
     /// </summary>
     internal static int? CountFontsPresent(string[] tells)
     {
         string output;
+        bool windows = RuntimeInformation.IsOSPlatform(OSPlatform.Windows);
+        // PowerShell cold start alone can take ~2s, hence the longer timeout.
+        int timeoutMs = windows ? 15000 : 5000;
         try
         {
-            using var proc = new Process
+            var psi = new ProcessStartInfo
             {
-                StartInfo = new ProcessStartInfo
-                {
-                    FileName = "fc-list",
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true,
-                    UseShellExecute = false,
-                },
+                FileName = windows ? "powershell" : "fc-list",
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true,
             };
+            if (windows)
+            {
+                psi.ArgumentList.Add("-NoProfile");
+                psi.ArgumentList.Add("-Command");
+                psi.ArgumentList.Add(WindowsFontListPs);
+            }
+            using var proc = new Process { StartInfo = psi };
             if (!proc.Start()) return null;
             // Drain both streams concurrently so a full stderr buffer can't block
             // the stdout read, and bound the WHOLE probe with the 5s ceiling
             // (a synchronous ReadToEnd would run unbounded before WaitForExit).
             var stdoutTask = proc.StandardOutput.ReadToEndAsync();
             _ = proc.StandardError.ReadToEndAsync();
-            if (!proc.WaitForExit(5000))
+            if (!proc.WaitForExit(timeoutMs))
             {
                 try { proc.Kill(); } catch { /* best-effort */ }
                 return null;

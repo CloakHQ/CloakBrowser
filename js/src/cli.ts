@@ -274,21 +274,24 @@ export async function collectDiagnostics(
     if (!ok) diag.launch.missing_libs = missingSharedLibs(binPath);
   }
 
-  // Windows/macOS-font probe — only meaningful on a Linux host spoofing another
-  // OS. Omitted entirely off Linux, where it carries no signal.
-  if (os.platform() === "linux") {
+  // Font probe: a Linux host spoofing Windows/macOS, or a native Windows host
+  // (missing Windows/Office fonts thin out what the browser can report).
+  if (os.platform() === "linux" || os.platform() === "win32") {
     // Strict count, not "any one present" — real font installs are atomic
     // (you have the whole pack or none), so report how complete the set is.
-    // Both sets are counted unconditionally: `info` has no persona flag, so we
-    // report each raw count and let the user read the one for the persona they spoof.
+    // `info` has no persona flag, so we report each raw count and let the user
+    // read the one for the persona they spoof.
     const winN = countFontsPresent(WINDOWS_FONT_TELLS);
     const officeN = countFontsPresent(OFFICE_FONT_TELLS);
-    const macN = countFontsPresent(MACOS_FONT_TELLS);
     diag.fonts = {
       windows: winN === null ? null : [winN, WINDOWS_FONT_TELLS.length],
       office: officeN === null ? null : [officeN, OFFICE_FONT_TELLS.length],
-      macos: macN === null ? null : [macN, MACOS_FONT_TELLS.length],
     };
+    // A Windows host can't run a macOS persona, so the Mac set is Linux-only.
+    if (os.platform() === "linux") {
+      const macN = countFontsPresent(MACOS_FONT_TELLS);
+      diag.fonts.macos = macN === null ? null : [macN, MACOS_FONT_TELLS.length];
+    }
   }
 
   diag.license = license;
@@ -429,27 +432,28 @@ function printDiagnostics(diag: Record<string, any>): void {
   if (diag.fonts) {
     const win = diag.fonts.windows;
     if (win === null) {
-      console.log("Win fonts: unknown (fc-list unavailable)");
+      console.log("Win fonts: unknown (font list unavailable)");
     } else {
       const [n, total] = win;
       const verdict = n === total ? "ok" : n === 0 ? "missing" : "partial";
       console.log(`Win fonts: ${verdict} (${n}/${total})`);
       if (n < total) {
-        console.log("           → incomplete Windows font set; copy real Windows fonts (Segoe UI, Calibri, Consolas)");
+        console.log("           → incomplete Windows font set; install the real Windows fonts (Segoe UI, Calibri, Consolas)");
       }
     }
     const office = diag.fonts.office;
     if (office != null) {
       const [n, total] = office;
-      // Office is informational only — no Office pack is a normal Windows
-      // persona (~53% of real machines have none), so no install nudge.
       const verdict = n === total ? "ok" : n === 0 ? "absent" : "partial";
       console.log(`Office fonts: ${verdict} (${n}/${total})`);
+      if (n < total) {
+        console.log("           → incomplete Office font set; install the MS Office fonts (Century Gothic, Monotype Corsiva, MT Extra)");
+      }
     }
     const mac = diag.fonts.macos;
-    if (mac === undefined || mac === null) {
-      console.log("Mac fonts: unknown (fc-list unavailable)");
-    } else {
+    if (mac === null) {
+      console.log("Mac fonts: unknown (font list unavailable)");
+    } else if (mac !== undefined) {
       const [n, total] = mac;
       const verdict = n === total ? "ok" : n === 0 ? "missing" : "partial";
       console.log(`Mac fonts: ${verdict} (${n}/${total})`);

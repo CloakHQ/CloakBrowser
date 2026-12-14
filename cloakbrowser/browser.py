@@ -1584,9 +1584,8 @@ _WINDOWS_FONT_TELLS = (
 )
 
 # MS Office supplemental fonts, installed as one atomic block by every Office
-# install. Roughly half of real Windows machines have this pack and half do
-# not, so its absence is a perfectly normal Windows setup, NOT a problem —
-# reported as an informational signal only, never a warning.
+# install. A browser can only report fonts that are installed, so `info`
+# nudges to install the pack when it is incomplete.
 _OFFICE_FONT_TELLS = (
     "MT Extra",
     "Century",
@@ -1631,17 +1630,34 @@ _MAC_FONT_TELLS = (
 _font_warning_checked = False
 
 
+# Windows has no fc-list. GDI family names, not the Fonts registry key: the
+# registry omits hidden system fonts such as Marlett.
+_WINDOWS_FONT_LIST_PS = (
+    "Add-Type -AssemblyName System.Drawing; "
+    "(New-Object System.Drawing.Text.InstalledFontCollection).Families.Name"
+)
+
+
 def _count_fonts_present(tells: tuple[str, ...]) -> int | None:
-    """Count how many tell-tale fonts are installed, via fc-list.
+    """Count how many tell-tale fonts are installed, via fc-list (PowerShell on
+    Windows).
 
     Returns the number present (0..len(tells)), or None if it can't be
-    determined (fc-list missing or errored). Callers must NOT treat None as
+    determined (lister missing or errored). Callers must NOT treat None as
     zero — None means "unknown", 0 means "genuinely none installed".
     """
+    import platform
     import subprocess
+    if platform.system() == "Windows":
+        # PowerShell cold start alone can take ~2s, hence the longer timeout.
+        cmd, timeout = ["powershell", "-NoProfile", "-Command", _WINDOWS_FONT_LIST_PS], 15
+    else:
+        cmd, timeout = ["fc-list"], 5
     try:
+        # errors="replace": non-ASCII family names in the console codepage must
+        # not crash the probe; every tell is ASCII.
         result = subprocess.run(
-            ["fc-list"], capture_output=True, text=True, timeout=5
+            cmd, capture_output=True, text=True, errors="replace", timeout=timeout
         )
     except (OSError, subprocess.SubprocessError):
         return None

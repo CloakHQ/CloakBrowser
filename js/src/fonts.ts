@@ -29,9 +29,8 @@ export const WINDOWS_FONT_TELLS = [
 ];
 
 // MS Office supplemental fonts, installed as one atomic block by every Office
-// install. Roughly half of real Windows machines have this pack and half do
-// not, so its absence is a perfectly normal Windows setup, NOT a problem —
-// reported as an informational signal only, never a warning.
+// install. A browser can only report fonts that are installed, so `info`
+// nudges to install the pack when it is incomplete.
 export const OFFICE_FONT_TELLS = [
   "MT Extra",
   "Century",
@@ -75,11 +74,18 @@ export const MACOS_FONT_TELLS = [
 
 let fontWarningChecked = false;
 
+// Windows has no fc-list. GDI family names, not the Fonts registry key: the
+// registry omits hidden system fonts such as Marlett.
+const WINDOWS_FONT_LIST_PS =
+  "Add-Type -AssemblyName System.Drawing; " +
+  "(New-Object System.Drawing.Text.InstalledFontCollection).Families.Name";
+
 /**
- * Count how many tell-tale fonts are installed, via fc-list.
+ * Count how many tell-tale fonts are installed, via fc-list (PowerShell on
+ * Windows).
  *
  * Returns the number present (0..tells.length), or null if it can't be
- * determined (fc-list missing or errored). Callers must NOT treat null as
+ * determined (lister missing or errored). Callers must NOT treat null as
  * zero — null means "unknown", 0 means "genuinely none installed".
  */
 export function countFontsPresent(tells: string[]): number | null {
@@ -88,7 +94,13 @@ export function countFontsPresent(tells: string[]): number | null {
     // maxBuffer 16 MB: a host with a large font set can produce an fc-list
     // listing well over Node's 1 MB default, which would otherwise throw and
     // skip the warning (Python/.NET have no such cap).
-    listing = execFileSync("fc-list", { encoding: "utf8", timeout: 5000, maxBuffer: 16 * 1024 * 1024 }).toLowerCase();
+    const opts = { encoding: "utf8" as const, maxBuffer: 16 * 1024 * 1024, windowsHide: true };
+    // PowerShell cold start alone can take ~2s, hence the longer timeout.
+    listing = (
+      os.platform() === "win32"
+        ? execFileSync("powershell", ["-NoProfile", "-Command", WINDOWS_FONT_LIST_PS], { ...opts, timeout: 15000 })
+        : execFileSync("fc-list", { ...opts, timeout: 5000 })
+    ).toLowerCase();
   } catch {
     return null;
   }

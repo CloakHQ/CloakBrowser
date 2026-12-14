@@ -188,19 +188,19 @@ static void PrintDiagnostics(Dictionary<string, object?> diag)
             string verdict = n == total ? "ok" : n == 0 ? "missing" : "partial";
             Console.WriteLine($"Win fonts: {verdict} ({n}/{total})");
             if (n < total)
-                Console.WriteLine("           → incomplete Windows font set; copy real Windows fonts (Segoe UI, Calibri, Consolas)");
+                Console.WriteLine("           → incomplete Windows font set; install the real Windows fonts (Segoe UI, Calibri, Consolas)");
         }
         else
         {
-            Console.WriteLine("Win fonts: unknown (fc-list unavailable)");
+            Console.WriteLine("Win fonts: unknown (font list unavailable)");
         }
-        // Office is informational only — no Office pack is a normal Windows
-        // persona (~53% of real machines have none), so no install nudge.
         if (fonts.TryGetValue("office", out var officeObj) && officeObj is int[] office)
         {
             int n = office[0], total = office[1];
             string verdict = n == total ? "ok" : n == 0 ? "absent" : "partial";
             Console.WriteLine($"Office fonts: {verdict} ({n}/{total})");
+            if (n < total)
+                Console.WriteLine("           → incomplete Office font set; install the MS Office fonts (Century Gothic, Monotype Corsiva, MT Extra)");
         }
         if (fonts.TryGetValue("macos", out var macObj) && macObj is int[] mac)
         {
@@ -212,9 +212,9 @@ static void PrintDiagnostics(Dictionary<string, object?> diag)
                 // so a partial count is expected unless macOS is the intended persona.
                 Console.WriteLine("           → if spoofing macOS on this host, copy the real Mac fonts (Helvetica Neue, Menlo, SF/Apple system fonts)");
         }
-        else
+        else if (fonts.ContainsKey("macos"))
         {
-            Console.WriteLine("Mac fonts: unknown (fc-list unavailable)");
+            Console.WriteLine("Mac fonts: unknown (font list unavailable)");
         }
     }
 

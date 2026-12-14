@@ -88,23 +88,28 @@ internal static class Diagnostics
             diag["launch"] = launch;
         }
 
-        // Windows/macOS-font probe — only meaningful on a Linux host spoofing
-        // another OS. Omitted entirely off Linux, where it carries no signal.
-        if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
+        // Font probe: a Linux host spoofing Windows/macOS, or a native Windows
+        // host (missing Windows/Office fonts thin out what the browser can report).
+        if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux) || RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
         {
             // Strict count, not "any one present" — real font installs are atomic
             // (you have the whole pack or none), so report how complete the set is.
-            // Both sets are counted unconditionally: `info` has no persona flag, so
-            // we report each raw count and let the user read the one they spoof.
+            // `info` has no persona flag, so we report each raw count and let the
+            // user read the one they spoof.
             int? winN = CloakLauncher.CountFontsPresent(CloakLauncher.WindowsFontTells);
             int? officeN = CloakLauncher.CountFontsPresent(CloakLauncher.OfficeFontTells);
-            int? macN = CloakLauncher.CountFontsPresent(CloakLauncher.MacFontTells);
-            diag["fonts"] = new Dictionary<string, object?>
+            var fonts = new Dictionary<string, object?>
             {
                 ["windows"] = winN is null ? null : new[] { winN.Value, CloakLauncher.WindowsFontTells.Length },
                 ["office"] = officeN is null ? null : new[] { officeN.Value, CloakLauncher.OfficeFontTells.Length },
-                ["macos"] = macN is null ? null : new[] { macN.Value, CloakLauncher.MacFontTells.Length },
             };
+            // A Windows host can't run a macOS persona, so the Mac set is Linux-only.
+            if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
+            {
+                int? macN = CloakLauncher.CountFontsPresent(CloakLauncher.MacFontTells);
+                fonts["macos"] = macN is null ? null : new[] { macN.Value, CloakLauncher.MacFontTells.Length };
+            }
+            diag["fonts"] = fonts;
         }
 
         diag["license"] = license;

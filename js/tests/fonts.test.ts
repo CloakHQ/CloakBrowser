@@ -152,3 +152,15 @@ describe("MACOS_FONT_TELLS", () => {
     expect(countFontsPresent(MACOS_FONT_TELLS as string[])).toBe(2);
   });
 });
+
+describe("countFontsPresent on Windows", () => {
+  it("reads GDI font families via PowerShell instead of fc-list", async () => {
+    vi.spyOn(os, "platform").mockReturnValue("win32");
+    const { WINDOWS_FONT_TELLS, countFontsPresent } = await import("../src/fonts.js");
+    const cp = await import("node:child_process");
+    const exec = vi.mocked(cp.execFileSync);
+    exec.mockReturnValue(ALL_WIN_FONTS as any);
+    expect(countFontsPresent(WINDOWS_FONT_TELLS)).toBe(8);
+    expect(exec.mock.calls.at(-1)?.[0]).toBe("powershell");
+  });
+});
