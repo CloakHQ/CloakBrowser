@@ -20,7 +20,7 @@ from pathlib import Path
 
 import httpx
 
-from .config import get_cache_dir, get_platform_tag, normalize_release_channel
+from .config import get_cache_dir, get_platform_tag, httpx_env_kwargs, normalize_release_channel
 
 logger = logging.getLogger("cloakbrowser")
 
@@ -396,7 +396,9 @@ def check_claim(code: str) -> str | None:
     The code goes in the body, never the URL: it is a bearer secret and URLs
     land in server logs."""
     try:
-        resp = httpx.post(CLAIM_URL, json={"code": code}, timeout=5.0)
+        resp = httpx.post(
+            CLAIM_URL, json={"code": code}, timeout=5.0, **httpx_env_kwargs(CLAIM_URL)
+        )
         data = resp.json() if resp.status_code == 200 else {}
     except (httpx.HTTPError, ValueError) as e:
         logger.debug("Free-key claim check failed: %s", e)
@@ -534,6 +536,7 @@ def validate_license(license_key: str) -> LicenseInfo | None:
             VALIDATE_URL,
             json={"license_key": license_key},
             timeout=10.0,
+            **httpx_env_kwargs(VALIDATE_URL),
         )
         resp.raise_for_status()
         data = resp.json()
@@ -593,6 +596,7 @@ def get_pro_latest_release(
             version_url,
             headers={"X-Platform": get_platform_tag()},
             timeout=10.0,
+            **httpx_env_kwargs(version_url),
         )
         resp.raise_for_status()
         data = resp.json()
@@ -663,6 +667,7 @@ def get_session_seats(license_key: str) -> SessionSeats:
             SESSION_COUNT_URL,
             json={"license_key": license_key},
             timeout=10.0,
+            **httpx_env_kwargs(SESSION_COUNT_URL),
         )
     except Exception as e:
         # Never reached the server: DNS, refused, timed out, TLS.

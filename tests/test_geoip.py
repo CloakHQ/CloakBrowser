@@ -190,8 +190,11 @@ def test_resolve_geo_raises_when_lookup_fails():
 # ---------------------------------------------------------------------------
 
 
-def test_resolve_exit_ip_no_proxy_fetches_directly():
+def test_resolve_exit_ip_no_proxy_fetches_directly(monkeypatch):
     """No proxy → echo services queried directly (proxy=None)."""
+    for var in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY"):
+        monkeypatch.delenv(var, raising=False)
+        monkeypatch.delenv(var.lower(), raising=False)
     resp = MagicMock()
     resp.text = "5.6.7.8"
     resp.raise_for_status = MagicMock()

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 import logging
 import os
 import platform
@@ -315,3 +316,49 @@ def get_local_binary_override() -> str | None:
     Set CLOAKBROWSER_BINARY_PATH to use a locally built Chromium instead of downloading.
     """
     return os.environ.get("CLOAKBROWSER_BINARY_PATH")
+
+
+# ---------------------------------------------------------------------------
+# NO_PROXY that httpx cannot parse
+# ---------------------------------------------------------------------------
+@functools.lru_cache(maxsize=4)
+def _httpx_env_broken(no_proxy: tuple[str | None, str | None]) -> bool:
+    # no_proxy is only the cache key: httpx re-reads the env itself.
+    import httpx
+
+    try:
+        httpx.Client().close()
+    except httpx.InvalidURL:
+        return True
+    return False
+
+
+def httpx_env_kwargs(url: str) -> dict:
+    """Extra kwargs for our httpx calls, empty unless the env breaks httpx.
+
+    httpx crashes building any client when NO_PROXY holds a bracketed IPv6 entry
+    like [::1] (encode/httpx#3221); some sandbox VMs set that by default. Then the
+    stdlib parser picks the proxy instead, and the user's env is left untouched.
+    """
+    if not _httpx_env_broken((os.environ.get("NO_PROXY"), os.environ.get("no_proxy"))):
+        return {}
+    import ssl
+    import urllib.request
+    from urllib.parse import urlsplit
+
+    parts = urlsplit(url)
+    proxies = urllib.request.getproxies_environment()
+    proxy = proxies.get(parts.scheme) or proxies.get("all")
+    # shortcut: decided once for the first host, so a redirect (download -> R2) keeps
+    # this route even if NO_PROXY lists only one of the two hosts; re-decide per hop if seen.
+    if proxy and not urllib.request.proxy_bypass_environment(parts.hostname or "", proxies):
+        # An explicit proxy stops httpx from reading NO_PROXY at all.
+        # Same default scheme httpx applies to env values like "proxy:3128".
+        return {"proxy": proxy if "://" in proxy else f"http://{proxy}"}
+    # Direct: trust_env=False skips NO_PROXY, so hand back the CA env vars it also drops.
+    kwargs: dict = {"trust_env": False}
+    if os.environ.get("SSL_CERT_FILE"):
+        kwargs["verify"] = ssl.create_default_context(cafile=os.environ["SSL_CERT_FILE"])
+    elif os.environ.get("SSL_CERT_DIR"):
+        kwargs["verify"] = ssl.create_default_context(capath=os.environ["SSL_CERT_DIR"])
+    return kwargs

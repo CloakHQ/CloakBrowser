@@ -153,3 +153,72 @@ class TestStealthArgs:
             # GPU flags removed — binary auto-generates from seed + platform
             assert not any("fingerprint-gpu-vendor" in a for a in args)
             assert not any("fingerprint-gpu-renderer" in a for a in args)
+
+
+# ---------------------------------------------------------------------------
+# NO_PROXY with bracketed IPv6 (httpx can't parse it)
+# ---------------------------------------------------------------------------
+
+# Exact value from a sandbox VM that crashed `cloakbrowser login`.
+SANDBOX_NO_PROXY = (
+    "localhost,127.0.0.1,::1,[::1],198.19.0.1,198.19.0.2,"
+    "fd8b:4f84:7d32:99::1,[fd8b:4f84:7d32:99::1],fd8b:4f84:7d32:99::2,[fd8b:4f84:7d32:99::2]"
+)
+
+
+class TestHttpxEnvKwargs:
+    @pytest.fixture(autouse=True)
+    def _clean_proxy_env(self, monkeypatch):
+        for var in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "SSL_CERT_FILE", "SSL_CERT_DIR"):
+            monkeypatch.delenv(var, raising=False)
+            monkeypatch.delenv(var.lower(), raising=False)
+
+    def test_clean_env_adds_nothing(self, monkeypatch):
+        from cloakbrowser.config import httpx_env_kwargs
+
+        monkeypatch.setenv("HTTPS_PROXY", "http://proxy:3128")
+        monkeypatch.setenv("NO_PROXY", "localhost,::1")
+        assert httpx_env_kwargs("https://cloakbrowser.dev/api/x") == {}
+
+    def test_bracketed_ipv6_routes_via_stdlib(self, monkeypatch):
+        import httpx
+
+        from cloakbrowser.config import httpx_env_kwargs
+
+        monkeypatch.setenv("HTTPS_PROXY", "http://user:pass@proxy:3128")
+        monkeypatch.setenv("NO_PROXY", SANDBOX_NO_PROXY)
+        monkeypatch.setenv("no_proxy", SANDBOX_NO_PROXY)
+        with pytest.raises(httpx.InvalidURL):
+            httpx.Client()  # the upstream bug this works around
+
+        kw = httpx_env_kwargs("https://cloakbrowser.dev/api/x")
+        assert kw == {"proxy": "http://user:pass@proxy:3128"}
+        httpx.Client(**kw).close()
+
+        kw = httpx_env_kwargs("https://198.19.0.1/x")  # in NO_PROXY: direct
+        assert kw == {"trust_env": False}
+        httpx.Client(**kw).close()
+        assert os.environ["NO_PROXY"] == SANDBOX_NO_PROXY  # user's env untouched
+
+    def test_bracketed_ipv6_with_schemeless_proxy(self, monkeypatch):
+        import httpx
+
+        from cloakbrowser.config import httpx_env_kwargs
+
+        monkeypatch.setenv("HTTPS_PROXY", "proxy.corp:3128")
+        monkeypatch.setenv("NO_PROXY", "localhost,[::1]")
+        kw = httpx_env_kwargs("https://cloakbrowser.dev/api/x")
+        assert kw == {"proxy": "http://proxy.corp:3128"}
+        httpx.Client(**kw).close()
+
+    def test_bracketed_ipv6_without_proxy_keeps_ca_env(self, monkeypatch):
+        import certifi
+        import httpx
+
+        from cloakbrowser.config import httpx_env_kwargs
+
+        monkeypatch.setenv("NO_PROXY", "[::1]")
+        monkeypatch.setenv("SSL_CERT_FILE", certifi.where())
+        kw = httpx_env_kwargs("https://cloakbrowser.dev/api/x")
+        assert kw["trust_env"] is False and kw["verify"] is not None
+        httpx.Client(**kw).close()

@@ -268,6 +268,8 @@ def _resolve_exit_ip(proxy_url: str | None, timeout: float | None = None) -> str
     """
     import httpx
 
+    from .config import httpx_env_kwargs
+
     deadline = _deadline_from_timeout(timeout or 0)
 
     for url in _IP_ECHO_URLS:
@@ -276,7 +278,8 @@ def _resolve_exit_ip(proxy_url: str | None, timeout: float | None = None) -> str
             if remaining is not None and remaining <= 0:
                 return None
             request_timeout = min(10.0, remaining) if remaining is not None else 10.0
-            resp = httpx.get(url, proxy=proxy_url or None, timeout=request_timeout)
+            proxy_kw = {"proxy": proxy_url} if proxy_url else httpx_env_kwargs(url)
+            resp = httpx.get(url, timeout=request_timeout, **proxy_kw)
             resp.raise_for_status()
             ip = resp.text.strip()
             # Validate it looks like an IP
@@ -330,6 +333,8 @@ def _download_geoip_db(dest: Path) -> None:
     """Atomic download of GeoLite2-City.mmdb via httpx."""
     import httpx
 
+    from .config import httpx_env_kwargs
+
     dest.parent.mkdir(parents=True, exist_ok=True)
     logger.info("Downloading GeoIP database (~70 MB) …")
 
@@ -337,7 +342,8 @@ def _download_geoip_db(dest: Path) -> None:
     tmp_path = Path(tmp_name)
     try:
         with httpx.stream(
-            "GET", GEOIP_DB_URL, follow_redirects=True, timeout=300.0
+            "GET", GEOIP_DB_URL, follow_redirects=True, timeout=300.0,
+            **httpx_env_kwargs(GEOIP_DB_URL),
         ) as resp:
             resp.raise_for_status()
             total = int(resp.headers.get("content-length", 0))

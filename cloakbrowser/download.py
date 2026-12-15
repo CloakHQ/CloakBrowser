@@ -36,6 +36,7 @@ from .config import (
     get_effective_version,
     get_local_binary_override,
     get_platform_tag,
+    httpx_env_kwargs,
     normalize_release_channel,
     normalize_requested_version,
 )
@@ -622,11 +623,13 @@ def _verify_pro_download(file_path: Path, version: str) -> None:
     base = f"{DOWNLOAD_BASE_URL}/releases/pro/chromium-v{version}"
     try:
         manifest_resp = httpx.get(
-            f"{base}/SHA256SUMS", follow_redirects=True, timeout=10.0
+            f"{base}/SHA256SUMS", follow_redirects=True, timeout=10.0,
+            **httpx_env_kwargs(base),
         )
         manifest_resp.raise_for_status()
         sig_resp = httpx.get(
-            f"{base}/SHA256SUMS.sig", follow_redirects=True, timeout=10.0
+            f"{base}/SHA256SUMS.sig", follow_redirects=True, timeout=10.0,
+            **httpx_env_kwargs(base),
         )
         sig_resp.raise_for_status()
     except Exception as exc:
@@ -777,6 +780,7 @@ def _download_file(url: str, dest: Path, headers: dict[str, str] | None = None) 
         follow_redirects=True,
         timeout=DOWNLOAD_TIMEOUT,
         headers=headers or {},
+        **httpx_env_kwargs(url),
     ) as response:
         response.raise_for_status()
 
@@ -1078,6 +1082,7 @@ def _check_wrapper_update() -> None:
         resp = httpx.get(
             "https://pypi.org/pypi/cloakbrowser/json",
             timeout=5.0,
+            **httpx_env_kwargs("https://pypi.org/"),
         )
         resp.raise_for_status()
         latest = resp.json()["info"]["version"]
