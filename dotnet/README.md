@@ -365,14 +365,14 @@ var page = await ctx.NewPageAsync();
 | `NoViewport` | `bool` | `false` | no effect: there is never an emulated viewport, the page follows the window. For a custom size pass `Args = new List<string> { "--window-size=W,H" }` |
 | `ColorScheme` | `string` | - | `light` / `dark` |
 | `LicenseKey` | `string` | `null` | License key, free or paid (or `CLOAKBROWSER_LICENSE_KEY` env / `~/.cloakbrowser/license.key`) |
-| `BrowserVersion` | `string` | `null` | Pin an exact Chromium version (e.g. `"156.0.8078.47.1"`). Also reads from `CLOAKBROWSER_VERSION` env var. Paid Pro key only. |
+| `BrowserVersion` | `string` | `null` | Pin an exact Chromium version (e.g. `"158.0.8127.36.1"`). Also reads from `CLOAKBROWSER_VERSION` env var. Paid Pro key only. |
 | `ReleaseChannel` | `string` | `null` (`stable`) | Set to `"preview"` to opt into the Pro Preview binary channel. Also reads from `CLOAKBROWSER_RELEASE_CHANNEL`. |
 
 ### CloakBrowser Pro
 
 The wrappers are MIT, free forever. The latest binary is **free to try**:
 
-- **Free, latest build (Chromium 158)** — the newest binary. Free with your email, one concurrent session. Just launch (the first run asks), run `cloakbrowser login`, or [grab your key](https://cloakbrowser.dev/free).
+- **Free, latest build (Chromium 159)** — the newest binary. Free with your email, one concurrent session. Just launch (the first run asks), run `cloakbrowser login`, or [grab your key](https://cloakbrowser.dev/free).
 - **Pro** — scale to **5, 20, 200, 2,000, or more concurrent sessions**, always first on the newest patches, with hands-on support. Linux, Windows, macOS. **[See plans and pricing →](https://cloakbrowser.dev)**
 
 Try the latest free → **[cloakbrowser.dev/free](https://cloakbrowser.dev/free)**  ·  Scale up on Pro → **[cloakbrowser.dev](https://cloakbrowser.dev)**
@@ -414,7 +414,7 @@ Pin an exact Chromium version without downgrading the wrapper — paid Pro key o
 await using var browser = await CloakLauncher.LaunchAsync(new LaunchOptions
 {
     LicenseKey = "cb_xxxxxxxx",
-    BrowserVersion = "156.0.8078.47.1",
+    BrowserVersion = "158.0.8127.36.1",
 });
 ```
 
@@ -638,7 +638,7 @@ Same set as the Python wrapper:
 | `CLOAKBROWSER_BINARY_PATH` | Use a local binary, skip download |
 | `CLOAKBROWSER_CACHE_DIR` | Override the cache directory |
 | `CLOAKBROWSER_AUTO_UPDATE` | Set to `false` to keep the cached build and skip update checks |
-| `CLOAKBROWSER_VERSION` | Pin to an exact Chromium version for rollback (e.g. `156.0.8078.47.1`). Paid Pro key only |
+| `CLOAKBROWSER_VERSION` | Pin to an exact Chromium version for rollback (e.g. `158.0.8127.36.1`). Paid Pro key only |
 | `CLOAKBROWSER_RELEASE_CHANNEL` | Set to `preview` to opt into the Pro Preview binary channel (default: `stable`) |
 | `CLOAKBROWSER_GEOIP_TIMEOUT_SECONDS` | GeoIP HTTP timeout |
 

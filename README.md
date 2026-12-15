@@ -152,11 +152,11 @@ page.goto("https://example.com")
 
 ---
 
-## Latest: v0.8.1 — 108 source-level stealth patches (Chromium 158.0.8127.36.1)
+## Latest: v0.8.1 — 108 source-level stealth patches (Chromium 159.0.8154.58.1)
 
-- **CloakBrowser Pro Stable** — Chromium `158.0.8127.36.1` on every platform: Linux x64 and Linux ARM64, Windows x64, and macOS (Apple Silicon and Intel). Set a `license_key` (`licenseKey` in JS) or the `CLOAKBROWSER_LICENSE_KEY` env var and the wrapper fetches the latest Stable build for your platform automatically. See [CloakBrowser Pro](#cloakbrowser-pro)
+- **CloakBrowser Pro Stable** — Chromium `159.0.8154.58.1` on every platform: Linux x64 and Linux ARM64, Windows x64, and macOS (Apple Silicon and Intel). Set a `license_key` (`licenseKey` in JS) or the `CLOAKBROWSER_LICENSE_KEY` env var and the wrapper fetches the latest Stable build for your platform automatically. See [CloakBrowser Pro](#cloakbrowser-pro)
 - **.NET 8 / C# client** — CloakBrowser now ships as a NuGet package (`CloakBrowser`), mirroring the Python and JS wrappers.
-- **Chromium 158 upgrade** — rebased the full patch set onto Chromium 158 on every platform
+- **Chromium 159 upgrade** — rebased the full patch set onto Chromium 159 on every platform
 - **108 fingerprint patches** — rendering consistency improvements across Linux and Windows, corrected GPU/display/graphics parameters to match stock Chrome profiles
 - **Windows native GPU passthrough** — real hardware values pass through directly instead of being spoofed, matching real browser behavior
 - **HTTP proxy inline credentials** — new network-layer support for proxies with inline authentication
@@ -188,7 +188,7 @@ CloakBrowser doesn't solve CAPTCHAs — it prevents them from appearing. No CAPT
 
 Anti-bot systems change every week and an older binary quietly degrades. The latest build is the one that keeps passing. **Try it free, then upgrade when you're running for real.**
 
-- **Free, latest build (Chromium 158)** — the newest binary, the exact one that stays [green against live detection](#test-results). Free with your email, one concurrent session. Just launch (the first run asks), run `cloakbrowser login`, or [grab your key](https://cloakbrowser.dev/free), then throw it at your hardest target.
+- **Free, latest build (Chromium 159)** — the newest binary, the exact one that stays [green against live detection](#test-results). Free with your email, one concurrent session. Just launch (the first run asks), run `cloakbrowser login`, or [grab your key](https://cloakbrowser.dev/free), then throw it at your hardest target.
 - **Pro** — when it's part of production scraping, QA, monitoring, or automation: scale to **5, 20, 200, 2,000, or more concurrent sessions**, always first on the newest patches, with hands-on support. Linux, Windows, macOS. **[See plans and pricing →](https://cloakbrowser.dev)**
 
 ```bash
@@ -217,7 +217,7 @@ It's also the fastest way to try the browser without writing any code: download,
 
 ## Test Results
 
-All tests verified against live detection services. Results below are for the latest Pro/current build unless noted. Last tested: Dec 2026 (Chromium 158).
+All tests verified against live detection services. Results below are for the latest Pro/current build unless noted. Last tested: Dec 2026 (Chromium 159).
 
 | Detection Service | Stock Playwright | CloakBrowser | Notes |
 |---|---|---|---|
@@ -232,7 +232,7 @@ All tests verified against live detection services. Results below are for the la
 | `navigator.webdriver` | `true` | **`false`** | Source-level patch |
 | `navigator.plugins.length` | 0 | **5** | Real plugin list |
 | `window.chrome` | `undefined` | **`object`** | Present like real Chrome |
-| UA string | `HeadlessChrome` | **`Chrome/158.0.0.0`** | No headless leak |
+| UA string | `HeadlessChrome` | **`Chrome/159.0.0.0`** | No headless leak |
 | CDP detection | Detected | **Not detected** | `isAutomatedWithCDP: false` |
 | TLS fingerprint | Mismatch | **Identical to Chrome** | ja3n/ja4/akamai match |
 | | | **Tested against 50+ detection sites** | |
@@ -473,7 +473,7 @@ from cloakbrowser import binary_info, clear_cache, ensure_binary
 
 # Check binary installation status
 print(binary_info())
-# {'version': '158.0.8127.36.1', 'platform': 'linux-x64', 'installed': True, ...}
+# {'version': '159.0.8154.58.1', 'platform': 'linux-x64', 'installed': True, ...}
 # ('version' is None until a build has been downloaded)
 
 # Force re-download
@@ -651,7 +651,7 @@ For an arbitrary expression, `page._stealth_world.evaluate("…")` evaluates it 
 | `CLOAKBROWSER_CACHE_DIR` | `~/.cloakbrowser` | Binary cache directory |
 | `CLOAKBROWSER_AUTO_UPDATE` | `true` | Set to `false` to keep the cached build and skip update checks |
 | `CLOAKBROWSER_GEOIP_TIMEOUT_SECONDS` | `5` | Max seconds for GeoIP resolution before continuing without it |
-| `CLOAKBROWSER_VERSION` | — | Pin to an exact Chromium version for rollback (e.g. `156.0.8078.47.1`). Paid Pro key only |
+| `CLOAKBROWSER_VERSION` | — | Pin to an exact Chromium version for rollback (e.g. `158.0.8127.36.1`). Paid Pro key only |
 | `CLOAKBROWSER_RELEASE_CHANNEL` | `stable` | Set to `preview` to opt into the Preview binary channel |
 
 ## Fingerprint Management
@@ -714,6 +714,8 @@ Supported by the binary but **not set by default** — pass via `args` to custom
 | `--fingerprint-sapi-voices=false` | Opt out of the Windows speech-voice tables when spoofing Windows. On by default (the voice set matches a real Chrome install); turn off only if a target reacts badly to the Windows voice list. |
 | `--fingerprint-max-touch-points=<N>` | Report a touch screen with `N` touch points, like a Windows touch laptop. Default `0` (no touch). |
 | `--fingerprint-search-engine=google\|bing\|duckduckgo\|none` | Default search engine when you use the browser directly. Default `google`; you can also pass your own search URL. |
+| `--fingerprint-network=<rtt>,<downlink>,<effectiveType>` | The network connection a profile reports, e.g. `100,1.45,4g`. The values also go into the matching request headers. Leave a field empty to keep its current value. 159.0.8154.58.1+ binary only. |
+| `--fingerprint-battery=<charging>,<level>,<chargingTime>,<dischargingTime>` | The battery a profile reports, e.g. `false,0.98,Infinity,14400`. Leave a field empty to keep its current value. 159.0.8154.58.1+ binary only. |
 | `--license-route=auto\|direct\|proxy` | How the Pro license and session calls leave the browser. `auto` (default): direct to cloakbrowser.dev first, and one retry through your `--proxy-server` if direct can't reach it. `direct`: never through the proxy. `proxy`: only through the proxy (needs `--proxy-server`). |
 | `--license-through-proxy` | Older spelling of `--license-route=proxy`: route the Pro license/session calls through your `--proxy-server` instead of direct to cloakbrowser.dev. Still works; prefer `--license-route=proxy`. |
 | `--fingerprint-transparent-proxy` | A stronger way of connecting through your `--proxy-server`, for sites and providers that block every proxy you try. Off by default; enable it alongside `--proxy-server`. |
@@ -854,11 +856,11 @@ browser = await launch_async(args=["--remote-debugging-port=9242"])
 
 | Platform | Binary | Status |
 |---|---|---|
-| Linux x86_64 | Chromium 158 (108 patches) | ✅ |
-| Linux arm64 (RPi, Graviton) | Chromium 158 (108 patches) | ✅ |
-| macOS arm64 (Apple Silicon) | Chromium 158 (108 patches) | ✅ |
-| macOS x86_64 (Intel) | Chromium 158 (108 patches) | ✅ |
-| Windows x86_64 | Chromium 158 (108 patches) | ✅ |
+| Linux x86_64 | Chromium 159 (108 patches) | ✅ |
+| Linux arm64 (RPi, Graviton) | Chromium 159 (108 patches) | ✅ |
+| macOS arm64 (Apple Silicon) | Chromium 159 (108 patches) | ✅ |
+| macOS x86_64 (Intel) | Chromium 159 (108 patches) | ✅ |
+| Windows x86_64 | Chromium 159 (108 patches) | ✅ |
 
 The wrapper auto-downloads the correct binary for your platform. Free and Pro keys get the same build; Pro raises the number of concurrent sessions.
 
@@ -1216,15 +1218,15 @@ Two ways to go back to a working version:
 **Pin the binary** (keep current wrapper, just use an older Chromium) — paid Pro key only. A free key cannot pin: it ignores the pin and always gets the latest build.
 
 ```python
-browser = launch(license_key="cb_xxxxxxxx", browser_version="156.0.8078.47.1")
+browser = launch(license_key="cb_xxxxxxxx", browser_version="158.0.8127.36.1")
 ```
 
 ```bash
-export CLOAKBROWSER_VERSION=156.0.8078.47.1   # env var for all launches
+export CLOAKBROWSER_VERSION=158.0.8127.36.1   # env var for all launches
 ```
 
 ```javascript
-const browser = await launch({ licenseKey: 'cb_xxxxxxxx', browserVersion: '156.0.8078.47.1' });
+const browser = await launch({ licenseKey: 'cb_xxxxxxxx', browserVersion: '158.0.8127.36.1' });
 ```
 
 The pin is never sticky — unpinned launches always use the latest available version.
@@ -1423,7 +1425,7 @@ The wrapper automatically verifies every binary download against a pinned Ed2551
 ```bash
 # Verify GPG signature (binary release tag)
 gpg --keyserver keyserver.ubuntu.com --recv-keys C60C0DDC9D0DE2DD
-git verify-tag chromium-v158.0.8127.36.1-pro
+git verify-tag chromium-v159.0.8154.58.1-pro
 
 # Verify GitHub binary attestation (Sigstore)
 gh attestation verify cloakbrowser-linux-x64.tar.gz --repo CloakHQ/cloakbrowser

@@ -109,7 +109,7 @@ const browser = await launch({
 });
 
 // Pin an exact Chromium version (paid Pro key only)
-const browser = await launch({ licenseKey: 'cb_xxxxxxxx', browserVersion: '156.0.8078.47.1' });
+const browser = await launch({ licenseKey: 'cb_xxxxxxxx', browserVersion: '158.0.8127.36.1' });
 
 // Opt into the Pro Preview binary channel
 const browser = await launch({
@@ -213,7 +213,7 @@ clearCache();
 | `CLOAKBROWSER_BINARY_PATH` | — | Skip download, use a local Chromium binary |
 | `CLOAKBROWSER_CACHE_DIR` | `~/.cloakbrowser` | Binary cache directory |
 | `CLOAKBROWSER_AUTO_UPDATE` | `true` | Set to `false` to keep the cached build and skip update checks |
-| `CLOAKBROWSER_VERSION` | — | Pin to an exact Chromium version for rollback (e.g. `156.0.8078.47.1`). Paid Pro key only |
+| `CLOAKBROWSER_VERSION` | — | Pin to an exact Chromium version for rollback (e.g. `158.0.8127.36.1`). Paid Pro key only |
 | `CLOAKBROWSER_RELEASE_CHANNEL` | `stable` | Set to `preview` to opt into the Pro Preview binary channel |
 
 ## Migrate From Playwright
@@ -232,11 +232,11 @@ const page = await browser.newPage();
 
 | Platform | Binary | Status |
 |---|---|---|
-| Linux x86_64 | Chromium 158 (108 patches) | ✅ |
-| Linux arm64 (RPi, Graviton) | Chromium 158 (108 patches) | ✅ |
-| macOS arm64 (Apple Silicon) | Chromium 158 (108 patches) | ✅ |
-| macOS x86_64 (Intel) | Chromium 158 (108 patches) | ✅ |
-| Windows x86_64 | Chromium 158 (108 patches) | ✅ |
+| Linux x86_64 | Chromium 159 (108 patches) | ✅ |
+| Linux arm64 (RPi, Graviton) | Chromium 159 (108 patches) | ✅ |
+| macOS arm64 (Apple Silicon) | Chromium 159 (108 patches) | ✅ |
+| macOS x86_64 (Intel) | Chromium 159 (108 patches) | ✅ |
+| Windows x86_64 | Chromium 159 (108 patches) | ✅ |
 
 Free and Pro keys get the same build; Pro raises the number of concurrent sessions.
 
@@ -246,7 +246,7 @@ The wrappers (Python, JS, .NET) are MIT, free forever. The latest binary is **fr
 
 Anti-bot systems change every week and an older binary quietly degrades. The latest build is the one that keeps passing. **Try it free, then upgrade when you're running for real.**
 
-- **Free, latest build (Chromium 158)** — the newest binary, the exact one that stays [green against live detection](#test-results). Free with your email, one concurrent session. Just launch (the first run asks), run `npx cloakbrowser login`, or [grab your key](https://cloakbrowser.dev/free), then point it at the site that's been blocking you.
+- **Free, latest build (Chromium 159)** — the newest binary, the exact one that stays [green against live detection](#test-results). Free with your email, one concurrent session. Just launch (the first run asks), run `npx cloakbrowser login`, or [grab your key](https://cloakbrowser.dev/free), then point it at the site that's been blocking you.
 - **Pro** — when it's part of production scraping, QA, monitoring, or automation: scale to **5, 20, 200, 2,000, or more concurrent sessions**, always first on the newest patches, with hands-on support. Linux, Windows, macOS. **[See plans and pricing →](https://cloakbrowser.dev)**
 
 Get a key and activate it:
@@ -332,11 +332,11 @@ Or set `CLOAKBROWSER_RELEASE_CHANNEL=preview` for all launches and CLI commands.
 Pin to an exact binary version (keep current wrapper, use older Chromium). Paid Pro key only. A free key cannot pin: it ignores the pin and always gets the latest build.
 
 ```bash
-export CLOAKBROWSER_VERSION=156.0.8078.47.1   # env var for all launches
+export CLOAKBROWSER_VERSION=158.0.8127.36.1   # env var for all launches
 ```
 
 ```javascript
-const browser = await launch({ licenseKey: 'cb_xxxxxxxx', browserVersion: '156.0.8078.47.1' });
+const browser = await launch({ licenseKey: 'cb_xxxxxxxx', browserVersion: '158.0.8127.36.1' });
 ```
 
 The pin is never sticky — unpinned launches always use the latest available version.
