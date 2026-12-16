@@ -130,6 +130,8 @@ public sealed class SiteServer
   <input id="name" value="firstname">
   <!-- Masked field: the page strips anything that is not hex (card/IBAN/serial-style mask). -->
   <input id="hex" oninput="this.value=this.value.replace(/[^0-9a-f]/gi,'')">
+  <!-- Late field: applies each key 700 ms after it is pressed (async or debounced state). -->
+  <input id="late" onkeydown="const k=event.key;if(k!=='Backspace'&&k.length!==1)return;event.preventDefault();this.p=k==='Backspace'?(this.p||'').slice(0,-1):(this.p||'')+k;const v=this.p;setTimeout(()=>{this.value=v},700)">
 </section>
 <section id="special">
   <h4>Non-text inputs</h4>

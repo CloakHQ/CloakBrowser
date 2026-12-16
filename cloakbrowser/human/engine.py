@@ -45,6 +45,9 @@ INPUT_STATES = ["visible", "enabled", "editable"]
 FOCUS_STATES = ["visible", "enabled"]
 
 _RETRY_MS = [0, 20, 100, 100, 500]
+# How long a mistyped key may take to show up in a field that applies typed
+# text late (async or debounced state) before it counts as rejected.
+_LATE_KEY_MS = 1000
 
 
 class CursorState:
@@ -1290,6 +1293,11 @@ class Human:
         await typist.rest()
         await sleep_ms(rand_range(cfg.mistype_delay_notice))
         after = await self._active_value(frame)
+        deadline = time.monotonic() + _LATE_KEY_MS / 1000
+        while before is not None and after == before and time.monotonic() < deadline:
+            # Unchanged so far: the field may apply typed text late.
+            await sleep_ms(50)
+            after = await self._active_value(frame)
         if before is not None and after == before:
             # The page rejected the wrong key (mask / filter): nothing to undo.
             await sleep_ms(rand_range(cfg.mistype_delay_correct))
