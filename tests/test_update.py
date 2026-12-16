@@ -896,4 +896,19 @@ class TestWelcomeCadence:
         marker = tmp_path / ".welcome_shown"
         marker.write_text("")  # pre-cadence empty marker
         assert _welcome_due(marker, pro=False) is True  # unparseable -> free re-shows
-        assert _welcome_due(marker, pro=True) is False  # pro: existence = already shown
+        assert _welcome_due(marker, pro=True) is True  # unparseable -> pro re-shows
+
+    def test_corrupt_marker_counts_as_due_for_pro(self, tmp_path):
+        """A corrupt marker must not permanently silence the Pro welcome banner.
+
+        _welcome_due documents that unreadable/legacy empty markers count as
+        stale (due) for both tiers.  An interrupted write of the timestamp can
+        leave an empty or non-numeric marker; a Pro user would otherwise never
+        see the support address again.
+        """
+        from cloakbrowser.download import _welcome_due
+
+        marker = tmp_path / ".welcome_shown"
+        for corrupt in ("", "not-a-timestamp", "   ", "1.5"):
+            marker.write_text(corrupt)
+            assert _welcome_due(marker, pro=True) is True, repr(corrupt)
