@@ -18,19 +18,21 @@ Client:
 from __future__ import annotations
 
 import asyncio
-import hmac
+import ipaddress
 import json
+import hmac
 import logging
 import os
 import random
 import re
 import shutil
+import signal
 import socket
 import subprocess
 import sys
 import time
 from dataclasses import dataclass
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, urlparse
 
 from pathlib import Path
 
@@ -61,10 +63,125 @@ BASE_CHROME_ARGS = [
     "--ignore-gpu-blocklist",
 ]
 
+
+def _redact_proxy(proxy: str | None) -> str | None:
+    """Return `proxy` with any embedded credentials removed, for display.
+
+    Proxy URLs may carry `user:pass@` userinfo. The status handler (`/`,
+    intentionally unauthenticated for health checks) and log lines must
+    never echo those credentials, so replace the whole userinfo with
+    `***` and drop any query/fragment. Credential-free proxies (and
+    `None`) pass through unchanged. Unparseable values that look like
+    they carry userinfo collapse to `***` rather than leaking.
+    """
+    if not proxy:
+        return proxy
+    candidate = proxy if "://" in proxy else f"//{proxy}"
+    try:
+        parsed = urlparse(candidate)
+        port = parsed.port  # raises ValueError on an invalid port
+        host = parsed.hostname
+    except ValueError:
+        return "***" if "@" in proxy else proxy
+    if parsed.username is None and parsed.password is None:
+        return proxy
+    if not host:
+        return "***"
+    host_disp = f"[{host}]" if ":" in host else host
+    authority = f"***@{host_disp}" + (f":{port}" if port else "")
+    prefix = f"{parsed.scheme}://" if parsed.scheme else ""
+    return f"{prefix}{authority}{parsed.path}"
+
+
 BASE_CDP_PORT = 5100
 
 SAFE_SEED_RE = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 RESERVED_SEEDS = {"__default__"}
+TRUSTED_WS_ORIGINS = {"devtools://devtools", "chrome-devtools://devtools"}
+
+
+def _host_port_from_netloc(netloc: str, default_port: int) -> tuple[str, int] | None:
+    """Return a normalized (host, port) pair for an Origin/Host netloc."""
+    if "," in netloc:
+        return None
+    try:
+        parsed = urlparse(f"//{netloc.strip()}")
+        authority = parsed.netloc.rsplit("@", 1)[-1]
+        if (
+            not parsed.hostname
+            or parsed.username is not None
+            or parsed.password is not None
+            or authority.endswith(":")
+            or parsed.path
+            or parsed.params
+            or parsed.query
+            or parsed.fragment
+        ):
+            return None
+        return (parsed.hostname.lower(), parsed.port if parsed.port is not None else default_port)
+    except ValueError:
+        return None
+
+
+def _is_loopback_host(hostname: str) -> bool:
+    """Return True for localhost and loopback IP literals."""
+    hostname = hostname.strip("[]").rstrip(".").lower()
+    if hostname == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(hostname).is_loopback
+    except ValueError:
+        return False
+
+
+def _origin_is_allowed(
+    origin: str | None,
+    host: str | None,
+    request_scheme: str = "http",
+) -> bool:
+    """Return True when a WebSocket Origin is safe to proxy to local CDP."""
+    if origin is None:
+        # Playwright/Puppeteer and other non-browser CDP clients commonly omit
+        # Origin. Keep those clients working while rejecting browser-origin CSRF.
+        return True
+
+    origin = origin.strip()
+    if not origin or origin.lower() == "null":
+        return False
+    if origin in TRUSTED_WS_ORIGINS:
+        return True
+
+    try:
+        parsed = urlparse(origin)
+    except ValueError:
+        return False
+
+    if parsed.scheme not in ("http", "https"):
+        return False
+    if parsed.path or parsed.params or parsed.query or parsed.fragment:
+        return False
+
+    origin_default_port = 443 if parsed.scheme == "https" else 80
+    request_scheme = request_scheme.split(",", 1)[0].strip().lower()
+    request_default_port = 443 if request_scheme in ("https", "wss") else 80
+    origin_host = _host_port_from_netloc(parsed.netloc, origin_default_port)
+    request_host = _host_port_from_netloc(host or "", request_default_port)
+    if origin_host is None or request_host is None:
+        return False
+    if not _is_loopback_host(request_host[0]):
+        return False
+    return origin_host == request_host
+
+
+def _reject_untrusted_origin(request: web.Request) -> web.Response | None:
+    """Reject browser-origin WebSocket upgrades that would expose local CDP."""
+    origin = request.headers.get("Origin")
+    host = request.headers.get("Host")
+    scheme = request.headers.get("X-Forwarded-Proto", getattr(request, "scheme", "http"))
+    if _origin_is_allowed(origin, host, request_scheme=scheme):
+        return None
+    logger.warning("Rejected CDP WebSocket from untrusted Origin %r for Host %r", origin, host)
+    return web.Response(status=403, text="Forbidden: untrusted WebSocket origin\n")
 
 
 # ---------------------------------------------------------------------------
@@ -96,7 +213,10 @@ class ChromePool:
         default_seed: str | None = None,
         default_locale: str | None = None,
         default_timezone: str | None = None,
+        idle_timeout: float = 0.0,
+        keep_profiles: bool = False,
     ):
+        self._keep_profiles = keep_profiles
         self._binary = binary
         self._global_args = global_args
         self._headless = headless
@@ -104,12 +224,15 @@ class ChromePool:
         self._default_seed = default_seed
         self._default_locale = default_locale
         self._default_timezone = default_timezone
+        self._idle_timeout = idle_timeout
         self._processes: dict[str, ChromeProcess] = {}
         self._default: ChromeProcess | None = None
         self._locks: dict[str, asyncio.Lock] = {}
         self._next_port = BASE_CDP_PORT
         # Connection refcounting for status reporting
         self._connections: dict[str, int] = {}
+        self._last_activity = time.monotonic()
+        self._idle_tasks: dict[str, asyncio.Task] = {}
 
     def _get_lock(self, seed: str) -> asyncio.Lock:
         if seed not in self._locks:
@@ -117,6 +240,10 @@ class ChromePool:
         return self._locks[seed]
 
     def _safe_rmtree(self, path: str) -> None:
+        # --keep-profiles: a seed's profile (cookies, logins) outlives its Chrome
+        # process, so reopening the seed after close/idle restores the identity.
+        if self._keep_profiles:
+            return
         resolved = Path(path).resolve()
         data_resolved = Path(self._data_dir).resolve()
         if resolved == data_resolved or not resolved.is_relative_to(data_resolved):
@@ -139,15 +266,63 @@ class ChromePool:
 
     def connect(self, seed_key: str) -> None:
         """Increment connection refcount for a seed."""
+        self._cancel_idle_cleanup(seed_key)
+        self._last_activity = time.monotonic()
         self._connections[seed_key] = self._connections.get(seed_key, 0) + 1
 
     def disconnect(self, seed_key: str) -> None:
         """Decrement connection refcount for a seed."""
+        self._last_activity = time.monotonic()
         count = self._connections.get(seed_key, 0) - 1
         if count <= 0:
             self._connections.pop(seed_key, None)
+            self._schedule_idle_cleanup(seed_key)
         else:
             self._connections[seed_key] = count
+
+    def _cancel_idle_cleanup(self, seed_key: str) -> None:
+        task = self._idle_tasks.pop(seed_key, None)
+        if task is None or task.done():
+            return
+        try:
+            current_task = asyncio.current_task()
+        except RuntimeError:
+            current_task = None
+        if task is not current_task:
+            task.cancel()
+
+    def _discard_idle_task(self, seed_key: str, task: asyncio.Task) -> None:
+        if self._idle_tasks.get(seed_key) is task:
+            self._idle_tasks.pop(seed_key, None)
+
+    def _schedule_idle_cleanup(self, seed_key: str) -> None:
+        if self._idle_timeout <= 0 or seed_key not in self._processes:
+            return
+
+        self._cancel_idle_cleanup(seed_key)
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return
+
+        task = loop.create_task(
+            self._cleanup_after_idle(seed_key, self._idle_timeout),
+            name=f"cloakserve-idle-cleanup-{seed_key}",
+        )
+        self._idle_tasks[seed_key] = task
+        task.add_done_callback(lambda done_task: self._discard_idle_task(seed_key, done_task))
+
+    async def _cleanup_after_idle(self, seed_key: str, timeout: float) -> None:
+        try:
+            await asyncio.sleep(timeout)
+            if self._connections.get(seed_key, 0) > 0 or seed_key not in self._processes:
+                return
+            logger.info("Cleaning up idle Chrome process (seed=%s)", seed_key)
+            await self._cleanup_process(seed_key)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("Idle cleanup failed for seed=%s", seed_key)
 
     async def get_or_launch(
         self,
@@ -159,6 +334,9 @@ class ChromePool:
         geoip: bool = False,
     ) -> ChromeProcess:
         """Get existing or launch new Chrome process for a seed."""
+        # Clients open the browser before their WebSocket connects; without this
+        # --exit-after-idle can fire in that gap and cut the client off mid-launch.
+        self._last_activity = time.monotonic()
         # Apply CLI defaults when query params don't provide values
         if seed is None and self._default_seed:
             seed = self._default_seed
@@ -186,12 +364,14 @@ class ChromePool:
             if seed_key in self._processes:
                 proc = self._processes[seed_key]
                 if proc.process.poll() is None:
+                    if seed_key in self._idle_tasks:
+                        self._schedule_idle_cleanup(seed_key)
                     if any([extra_args, timezone, locale, proxy, geoip]):
                         logger.warning(
                             "Seed %s already running (port %d, tz=%s, locale=%s, proxy=%s) — "
                             "ignoring new params (first-launch wins)",
                             seed_key, proc.cdp_port,
-                            proc.timezone, proc.locale, proc.proxy,
+                            proc.timezone, proc.locale, _redact_proxy(proc.proxy),
                         )
                     return proc
                 # Dead — clean up
@@ -199,8 +379,11 @@ class ChromePool:
 
             # Resolve geoip if requested
             exit_ip = None
-            if geoip and proxy:
-                timezone, locale, exit_ip = maybe_resolve_geoip(True, proxy, timezone, locale)
+            if geoip:
+                # Blocking network lookup: run it off the event loop so other clients' CDP traffic keeps flowing
+                timezone, locale, exit_ip = await asyncio.to_thread(
+                    maybe_resolve_geoip, True, proxy, timezone, locale, extra_args
+                )
 
             # Build Chrome args via shared logic
             fp_extra = [f"--fingerprint={actual_seed}"]
@@ -271,17 +454,27 @@ class ChromePool:
                 self._default = cp
 
             logger.info("Chrome ready (seed=%s, port=%d, pid=%d)", actual_seed, port, process.pid)
+            if self._connections.get(seed_key, 0) == 0:
+                self._schedule_idle_cleanup(seed_key)
             return cp
 
     async def _cleanup_process(self, key: str) -> None:
         """Terminate a Chrome process and clean up."""
+        self._cancel_idle_cleanup(key)
         proc = self._processes.pop(key, None)
         if not proc:
             return
         if proc.process.poll() is None:
-            proc.process.terminate()
+            # Linux Chrome treats SIGTERM as session end and exits without writing
+            # its cookie store; SIGINT takes the normal exit path, which does.
+            if sys.platform == "win32":
+                proc.process.terminate()
+            else:
+                proc.process.send_signal(signal.SIGINT)
             try:
-                await asyncio.to_thread(proc.process.wait, timeout=5)
+                # The binary's /session/end on exit is bounded at 9s; killing
+                # sooner can leave the seat held until its TTL.
+                await asyncio.to_thread(proc.process.wait, timeout=10)
             except subprocess.TimeoutExpired:
                 proc.process.kill()
         await asyncio.to_thread(self._safe_rmtree, proc.user_data_dir)
@@ -290,8 +483,31 @@ class ChromePool:
         self._locks.pop(key, None)
         self._connections.pop(key, None)
 
+    async def terminate_seed(self, seed: str) -> bool:
+        """Terminate one seed's Chrome on demand, freeing its slot immediately.
+
+        Returns True if a process was running and got torn down, False if there
+        was nothing to terminate. The persistent profile is preserved: teardown
+        goes through _cleanup_process, whose _safe_rmtree the persistent pool
+        overrides to a no-op, so reopening the same seed later restores identity.
+        """
+        if not seed or not SAFE_SEED_RE.match(seed) or seed in RESERVED_SEEDS:
+            return False
+        async with self._get_lock(seed):
+            if seed not in self._processes:
+                return False
+            await self._cleanup_process(seed)
+            return True
+
     async def shutdown(self) -> None:
         """Terminate all Chrome processes."""
+        idle_tasks = list(self._idle_tasks.values())
+        self._idle_tasks.clear()
+        for task in idle_tasks:
+            if not task.done():
+                task.cancel()
+        if idle_tasks:
+            await asyncio.gather(*idle_tasks, return_exceptions=True)
         for key in list(self._processes.keys()):
             await self._cleanup_process(key)
         logger.info("All Chrome processes terminated")
@@ -447,7 +663,31 @@ def _append_token_query(url: str, token: str | None) -> str:
 def _ws_scheme(request: web.Request) -> str:
     """Return 'wss' if client connected via HTTPS (e.g. TLS-terminating proxy), else 'ws'."""
     proto = request.headers.get("X-Forwarded-Proto", request.scheme)
+    proto = proto.split(",", 1)[0].strip().lower()
     return "wss" if proto == "https" else "ws"
+
+
+def _external_host(request: web.Request) -> str:
+    """Return the public host to use in rewritten CDP WebSocket URLs."""
+    fallback_host = request.headers.get("Host") or f"localhost:{request.app['port']}"
+    forwarded_host = request.headers.get("X-Forwarded-Host")
+    if forwarded_host:
+        public_host = forwarded_host.split(",", 1)[0].strip()
+        if public_host:
+            return public_host
+    return fallback_host
+
+
+async def handle_close(request: web.Request) -> web.Response:
+    """Terminate one seed's browser on demand, freeing its slot immediately.
+
+    Idempotent: closing a seed that is not running returns terminated=false, 200.
+    The persistent profile is kept, so reopening the seed restores its identity.
+    """
+    pool: ChromePool = request.app["pool"]
+    seed = request.match_info.get("seed", "")
+    terminated = await pool.terminate_seed(seed)
+    return web.json_response({"seed": seed, "terminated": terminated})
 
 
 async def handle_root(request: web.Request) -> web.Response:
@@ -461,13 +701,15 @@ async def handle_root(request: web.Request) -> web.Response:
                 "port": proc.cdp_port,
                 "seed": proc.seed,
                 "connections": pool._connections.get(key, 0),
+                "idle_cleanup_pending": key in pool._idle_tasks,
                 "timezone": proc.timezone,
                 "locale": proc.locale,
-                "proxy": proc.proxy,
+                "proxy": _redact_proxy(proc.proxy),
             }
     return web.json_response({
         "status": "ok",
         "active": len(processes),
+        "idle_timeout": pool._idle_timeout,
         "processes": processes,
     })
 
@@ -498,7 +740,7 @@ async def handle_json_version(request: web.Request) -> web.Response:
         return web.json_response({"error": "CDP endpoint unreachable"}, status=502)
 
     # Rewrite webSocketDebuggerUrl to route through our multiplexer
-    host = request.headers.get("Host", f"localhost:{request.app['port']}")
+    host = _external_host(request)
     seed_key = params["seed"]
     if seed_key:
         ws_path = f"fingerprint/{seed_key}/devtools/browser"
@@ -542,7 +784,7 @@ async def handle_json_list(request: web.Request) -> web.Response:
         logger.error("Failed to reach Chrome CDP (port %d): %s", cp.cdp_port, exc)
         return web.json_response({"error": "CDP endpoint unreachable"}, status=502)
 
-    host = request.headers.get("Host", f"localhost:{request.app['port']}")
+    host = _external_host(request)
     scheme = _ws_scheme(request)
     seed_key = params["seed"]
     auth_token = request.app.get("auth_token")
@@ -566,6 +808,12 @@ async def handle_json_list(request: web.Request) -> web.Response:
 # ---------------------------------------------------------------------------
 # WebSocket proxy
 # ---------------------------------------------------------------------------
+
+# Ping interval for client connections. A client that vanishes without closing
+# (crash, SIGKILL, network drop) is otherwise only noticed at the OS TCP timeout,
+# which keeps the connection refcount up and blocks --idle-timeout cleanup.
+WS_HEARTBEAT_SECONDS = 30
+
 
 async def proxy_cdp_websocket(
     client_ws: web.WebSocketResponse,
@@ -614,34 +862,45 @@ async def proxy_cdp_websocket(
         logger.error("%s error: %s", label, exc)
 
 
-async def handle_ws_default(request: web.Request) -> web.WebSocketResponse:
+async def handle_ws_default(request: web.Request) -> web.StreamResponse:
     """WebSocket proxy for default (no-seed) Chrome: /devtools/{type}/{guid}"""
+    rejected = _reject_untrusted_origin(request)
+    if rejected is not None:
+        return rejected
+
     pool: ChromePool = request.app["pool"]
     path = request.match_info.get("path", "")
 
     cp = await pool.get_or_launch(seed=None)
+    # Same key get_or_launch stored the process under; with --fingerprint=<seed>
+    # that is the seed, and counting elsewhere lets idle cleanup kill live clients.
+    key = pool._default_seed or "__default__"
 
-    ws = web.WebSocketResponse()
+    ws = web.WebSocketResponse(heartbeat=WS_HEARTBEAT_SECONDS)
     await ws.prepare(request)
 
-    pool.connect("__default__")
+    pool.connect(key)
     try:
         target_url = f"ws://127.0.0.1:{cp.cdp_port}/devtools/{path}"
         await proxy_cdp_websocket(ws, target_url, f"CDP default [{path}]")
     finally:
-        pool.disconnect("__default__")
+        pool.disconnect(key)
     return ws
 
 
-async def handle_ws_seed(request: web.Request) -> web.WebSocketResponse:
+async def handle_ws_seed(request: web.Request) -> web.StreamResponse:
     """WebSocket proxy for seed-specific Chrome: /fingerprint/{seed}/devtools/{type}/{guid}"""
+    rejected = _reject_untrusted_origin(request)
+    if rejected is not None:
+        return rejected
+
     pool: ChromePool = request.app["pool"]
     seed = request.match_info["seed"]
     path = request.match_info.get("path", "")
 
     cp = await pool.get_or_launch(seed=seed)
 
-    ws = web.WebSocketResponse()
+    ws = web.WebSocketResponse(heartbeat=WS_HEARTBEAT_SECONDS)
     await ws.prepare(request)
 
     pool.connect(seed)
@@ -668,6 +927,34 @@ def _default_data_dir() -> str:
     return str(Path.home() / ".cloakbrowser" / "cloakserve")
 
 
+def _parse_idle_timeout(value: str, flag: str = "--idle-timeout") -> float:
+    value = value.strip()
+    if value.lower() in {"0", "false", "off", "none", "disabled"}:
+        return 0.0
+    timeout = float(value)
+    if timeout < 0:
+        raise ValueError(f"{flag} must be greater than or equal to 0")
+    return timeout
+
+
+def _default_idle_timeout(env: str = "CLOAKSERVE_IDLE_TIMEOUT", flag: str = "--idle-timeout") -> float:
+    value = os.environ.get(env)
+    if value is None:
+        return 0.0
+    return _parse_idle_timeout(value, flag)
+
+
+async def _exit_after_idle(pool: ChromePool, timeout: float) -> None:
+    """Stop the server once no CDP connection has been open for `timeout` seconds."""
+    while True:
+        if not pool._connections and time.monotonic() - pool._last_activity >= timeout:
+            logger.info("No CDP connections for %gs, exiting", timeout)
+            # run_app treats SIGINT as its normal shutdown (Chrome cleanup, exit status 0), Windows included
+            signal.raise_signal(signal.SIGINT)
+            return
+        await asyncio.sleep(min(timeout, 1.0))
+
+
 def parse_cli_args(argv: list[str]) -> tuple[dict, list[str]]:
     """Parse cloakserve-specific args, return (config, passthrough_args).
 
@@ -679,36 +966,46 @@ def parse_cli_args(argv: list[str]) -> tuple[dict, list[str]]:
     config: dict = {
         "port": 9222,
         "headless": True,
+        "host": None,
+        "auth_token": None,
         "data_dir": None,
         "default_seed": None,
         "default_locale": None,
         "default_timezone": None,
-        "host": None,
-        "auth_token": None,
+        "idle_timeout": _default_idle_timeout(),
+        "keep_profiles": False,
+        "exit_after_idle": _default_idle_timeout("CLOAKSERVE_EXIT_AFTER_IDLE", "--exit-after-idle"),
     }
     passthrough = []
     # Flags consumed by cloakserve (not passed to Chrome)
     consumed_prefixes = (
         "--port=",
         "--data-dir=",
-        "--host=",
-        "--auth-token=",
+        "--idle-timeout=",
+        "--exit-after-idle=",
         "--remote-debugging-port=",
         "--remote-debugging-address=",
+        "--host=",
+        "--auth-token=",
     )
 
     for arg in argv:
-        if arg.startswith("--port="):
-            config["port"] = int(arg.split("=", 1)[1])
-        elif arg.startswith("--data-dir="):
-            config["data_dir"] = arg.split("=", 1)[1]
-        elif arg.startswith("--host="):
+        if arg.startswith("--host="):
             config["host"] = arg.split("=", 1)[1].strip() or None
         elif arg.startswith("--auth-token="):
             config["auth_token"] = arg.split("=", 1)[1] or None
+        elif arg.startswith("--port="):
+            config["port"] = int(arg.split("=", 1)[1])
+        elif arg.startswith("--data-dir="):
+            config["data_dir"] = arg.split("=", 1)[1]
+        elif arg.startswith("--idle-timeout="):
+            config["idle_timeout"] = _parse_idle_timeout(arg.split("=", 1)[1])
+        elif arg == "--keep-profiles":
+            config["keep_profiles"] = True
+        elif arg.startswith("--exit-after-idle="):
+            config["exit_after_idle"] = _parse_idle_timeout(arg.split("=", 1)[1], "--exit-after-idle")
         elif arg == "--headless=false" or arg == "--headless=False":
             config["headless"] = False
-            passthrough.append(arg)
         elif arg.startswith(consumed_prefixes):
             pass  # Strip these silently
         # Route through build_args() so companion flags are set correctly
@@ -756,6 +1053,8 @@ def main() -> None:
         default_seed=config["default_seed"],
         default_locale=config["default_locale"],
         default_timezone=config["default_timezone"],
+        idle_timeout=config["idle_timeout"],
+        keep_profiles=config["keep_profiles"],
     )
 
     app = web.Application(middlewares=[auth_middleware])
@@ -773,11 +1072,18 @@ def main() -> None:
     app.router.add_get("/json/", handle_json_list)
 
     # WebSocket routes — seed-specific (must be before default to match first)
+    app.router.add_post("/fingerprint/{seed}/close", handle_close)
     app.router.add_get("/fingerprint/{seed}/devtools/{path:.+}", handle_ws_seed)
     # WebSocket routes — default (no seed)
     app.router.add_get("/devtools/{path:.+}", handle_ws_default)
 
     app.on_shutdown.append(on_shutdown)
+
+    if config["exit_after_idle"] > 0:
+        async def start_exit_watch(app: web.Application) -> None:
+            app["exit_watch"] = asyncio.create_task(_exit_after_idle(pool, config["exit_after_idle"]))
+
+        app.on_startup.append(start_exit_watch)
 
     port = config["port"]
     logger.info("CloakBrowser CDP multiplexer starting on port %d", port)
