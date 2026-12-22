@@ -9,7 +9,7 @@ Set OPENAI_API_KEY (or swap for another LLM provider).
 
 import asyncio
 
-from browser_use import Agent, BrowserSession, ChatOpenAI
+from browser_use import Agent, Browser, ChatOpenAI
 
 from cloakbrowser import launch_async
 
@@ -22,13 +22,13 @@ async def main():
     )
 
     # Step 2: Connect browser-use to the stealth browser via CDP
-    session = BrowserSession(cdp_url="http://127.0.0.1:9242")
+    browser = Browser(cdp_url="http://127.0.0.1:9242")
 
     # Step 3: Run your AI agent — it browses through CloakBrowser
     agent = Agent(
         task="Go to https://www.google.com and search for 'browser automation'",
         llm=ChatOpenAI(model="gpt-4o-mini"),
-        browser_session=session,
+        browser=browser,
     )
 
     result = await agent.run()
