@@ -152,9 +152,9 @@ page.goto("https://example.com")
 
 ---
 
-## Latest: v0.8.1 — 108 source-level stealth patches (Chromium 159.0.8154.58.1)
+## Latest: v0.8.1 — 108 source-level stealth patches (Chromium 159.0.8154.58.4)
 
-- **CloakBrowser Pro Stable** — Chromium `159.0.8154.58.1` on every platform: Linux x64 and Linux ARM64, Windows x64, and macOS (Apple Silicon and Intel). Set a `license_key` (`licenseKey` in JS) or the `CLOAKBROWSER_LICENSE_KEY` env var and the wrapper fetches the latest Stable build for your platform automatically. See [CloakBrowser Pro](#cloakbrowser-pro)
+- **CloakBrowser Pro Stable** — Chromium `159.0.8154.58.4` on every platform: Linux x64 and Linux ARM64, Windows x64, and macOS (Apple Silicon and Intel). Set a `license_key` (`licenseKey` in JS) or the `CLOAKBROWSER_LICENSE_KEY` env var and the wrapper fetches the latest Stable build for your platform automatically. See [CloakBrowser Pro](#cloakbrowser-pro)
 - **.NET 8 / C# client** — CloakBrowser now ships as a NuGet package (`CloakBrowser`), mirroring the Python and JS wrappers.
 - **Chromium 159 upgrade** — rebased the full patch set onto Chromium 159 on every platform
 - **108 fingerprint patches** — rendering consistency improvements across Linux and Windows, corrected GPU/display/graphics parameters to match stock Chrome profiles
@@ -473,7 +473,7 @@ from cloakbrowser import binary_info, clear_cache, ensure_binary
 
 # Check binary installation status
 print(binary_info())
-# {'version': '159.0.8154.58.1', 'platform': 'linux-x64', 'installed': True, ...}
+# {'version': '159.0.8154.58.4', 'platform': 'linux-x64', 'installed': True, ...}
 # ('version' is None until a build has been downloaded)
 
 # Force re-download
@@ -651,7 +651,7 @@ For an arbitrary expression, `page._stealth_world.evaluate("…")` evaluates it 
 | `CLOAKBROWSER_CACHE_DIR` | `~/.cloakbrowser` | Binary cache directory |
 | `CLOAKBROWSER_AUTO_UPDATE` | `true` | Set to `false` to keep the cached build and skip update checks |
 | `CLOAKBROWSER_GEOIP_TIMEOUT_SECONDS` | `5` | Max seconds for GeoIP resolution before continuing without it |
-| `CLOAKBROWSER_VERSION` | — | Pin to an exact Chromium version for rollback (e.g. `158.0.8127.36.1`). Paid Pro key only |
+| `CLOAKBROWSER_VERSION` | — | Pin to an exact Chromium version for rollback (e.g. `159.0.8154.58.1`). Paid Pro key only |
 | `CLOAKBROWSER_RELEASE_CHANNEL` | `stable` | Set to `preview` to opt into the Preview binary channel |
 
 ## Fingerprint Management
@@ -710,12 +710,13 @@ Supported by the binary but **not set by default** — pass via `args` to custom
 | `--fingerprint-webrtc-ip` | WebRTC ICE candidate IP replacement. Use `auto` to resolve from proxy exit IP (makes an HTTP call through the proxy), or pass an explicit IP. Auto-injected when `geoip=True` |
 | `--fingerprint-noise=false` | Disable noise injection (canvas, WebGL, audio) while keeping the deterministic fingerprint seed active |
 | `--fingerprint=off` | Pass-through debug mode — turns spoofing off and presents the machine's **real native fingerprint** (keeps only the baseline any Chrome needs). The binary strips the injected seed *and* `--fingerprint-platform`, so there's no mixed OS profile. Most useful on a genuine Windows machine to check whether an issue is our spoofing or the environment. Accepts `off`/`false`/`0`/`disable`/`disabled`. For a *pure* pass-through don't combine it with `geoip=True` / explicit timezone / locale — those stay applied. |
-| `--fingerprint-allow-3p-cookies` | Re-enable third-party cookies for embedded flows that need them (reCAPTCHA v3, SSO, some payment challenges). Off by default; turn on only where a login/payment/embedded challenge loads but never finishes. |
+| `--fingerprint-allow-3p-cookies=false` | Turn off third-party cookies and the other stock Chrome behavior that is on by default since 159.0.8154.58.4. On older binaries third-party cookies are off: pass `--fingerprint-allow-3p-cookies` for embedded flows that need them (reCAPTCHA v3, SSO, some payment challenges). |
 | `--fingerprint-sapi-voices=false` | Opt out of the Windows speech-voice tables when spoofing Windows. On by default (the voice set matches a real Chrome install); turn off only if a target reacts badly to the Windows voice list. |
 | `--fingerprint-max-touch-points=<N>` | Report a touch screen with `N` touch points, like a Windows touch laptop. Default `0` (no touch). |
 | `--fingerprint-search-engine=google\|bing\|duckduckgo\|none` | Default search engine when you use the browser directly. Default `google`; you can also pass your own search URL. |
 | `--fingerprint-network=<rtt>,<downlink>,<effectiveType>` | The network connection a profile reports, e.g. `100,1.45,4g`. The values also go into the matching request headers. Leave a field empty to keep its current value. 159.0.8154.58.1+ binary only. |
-| `--fingerprint-battery=<charging>,<level>,<chargingTime>,<dischargingTime>` | The battery a profile reports, e.g. `false,0.98,Infinity,14400`. Leave a field empty to keep its current value. 159.0.8154.58.1+ binary only. |
+| `--fingerprint-battery=<charging>,<level>,<chargingTime>,<dischargingTime>` | The battery a profile reports, e.g. `false,0.98,Infinity,14400`. Leave a field empty to keep the profile's own value (seed-derived since 159.0.8154.58.4). 159.0.8154.58.1+ binary only. |
+| `--fingerprint-bluetooth=true\|false` | Whether the profile reports Bluetooth as available (seed-derived when unset). 159.0.8154.58.4+ binary only. |
 | `--license-route=auto\|direct\|proxy` | How the Pro license and session calls leave the browser. `auto` (default): direct to cloakbrowser.dev first, and one retry through your `--proxy-server` if direct can't reach it. `direct`: never through the proxy. `proxy`: only through the proxy (needs `--proxy-server`). |
 | `--license-through-proxy` | Older spelling of `--license-route=proxy`: route the Pro license/session calls through your `--proxy-server` instead of direct to cloakbrowser.dev. Still works; prefer `--license-route=proxy`. |
 | `--fingerprint-transparent-proxy` | A stronger way of connecting through your `--proxy-server`, for sites and providers that block every proxy you try. Off by default; enable it alongside `--proxy-server`. |
@@ -1218,15 +1219,15 @@ Two ways to go back to a working version:
 **Pin the binary** (keep current wrapper, just use an older Chromium) — paid Pro key only. A free key cannot pin: it ignores the pin and always gets the latest build.
 
 ```python
-browser = launch(license_key="cb_xxxxxxxx", browser_version="158.0.8127.36.1")
+browser = launch(license_key="cb_xxxxxxxx", browser_version="159.0.8154.58.1")
 ```
 
 ```bash
-export CLOAKBROWSER_VERSION=158.0.8127.36.1   # env var for all launches
+export CLOAKBROWSER_VERSION=159.0.8154.58.1   # env var for all launches
 ```
 
 ```javascript
-const browser = await launch({ licenseKey: 'cb_xxxxxxxx', browserVersion: '158.0.8127.36.1' });
+const browser = await launch({ licenseKey: 'cb_xxxxxxxx', browserVersion: '159.0.8154.58.1' });
 ```
 
 The pin is never sticky — unpinned launches always use the latest available version.
@@ -1283,7 +1284,7 @@ ctx = launch_persistent_context(
     proxy="http://user:pass@proxy-host:3128",
     geoip=True,
     humanize=True, human_preset="careful",
-    args=["--fingerprint-allow-3p-cookies", "--license-route=proxy"],
+    args=["--license-route=proxy"],
 )
 ```
 
@@ -1425,7 +1426,7 @@ The wrapper automatically verifies every binary download against a pinned Ed2551
 ```bash
 # Verify GPG signature (binary release tag)
 gpg --keyserver keyserver.ubuntu.com --recv-keys C60C0DDC9D0DE2DD
-git verify-tag chromium-v159.0.8154.58.1-pro
+git verify-tag chromium-v159.0.8154.58.4-pro
 
 # Verify GitHub binary attestation (Sigstore)
 gh attestation verify cloakbrowser-linux-x64.tar.gz --repo CloakHQ/cloakbrowser
