@@ -217,6 +217,23 @@ class TestValidateLicense:
         assert result is not None
         assert result.valid is False
 
+    def test_expired_license_z_suffix_rejected(self, tmp_path):
+        cache_path = tmp_path / ".license_cache"
+        key_sha = hashlib.sha256(b"test-key").hexdigest()
+        cache_path.write_text(json.dumps({
+            "key_sha256": key_sha,
+            "valid": True,
+            "plan": "solo",
+            "expires": "2020-01-01T00:00:00.000Z",
+            "validated_at": time.time(),
+        }))
+
+        with patch("cloakbrowser.license.get_cache_dir", return_value=tmp_path):
+            result = validate_license("test-key")
+
+        assert result is not None
+        assert result.valid is False
+
     def test_wrong_key_cache_ignored(self, tmp_path):
         cache_path = tmp_path / ".license_cache"
         cache_path.write_text(json.dumps({
