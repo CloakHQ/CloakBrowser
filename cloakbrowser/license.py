@@ -110,7 +110,8 @@ _LICENSE_EXIT_MESSAGES = {
         "running session or upgrade your plan. Always close with "
         "browser.close() (e.g. in a finally block). A session that crashed or "
         "was killed frees its seat automatically within 4 min (free/trial/solo), "
-        "15 min (team) or 30 min (business/scale)."
+        "15 min (team) or 30 min (business/scale). Need it sooner? Release your "
+        "seats at https://portal.cloakbrowser.dev"
     ),
     77: (
         "CloakBrowser Pro: license key is invalid, expired, or missing. Check "
