@@ -743,6 +743,8 @@ def _read_cache(
                 if exp_dt.tzinfo is None:
                     exp_dt = exp_dt.replace(tzinfo=timezone.utc)
                 if exp_dt < datetime.now(timezone.utc):
+                    if not ignore_ttl:
+                        return None  # may have been renewed since: ask the server
                     return LicenseInfo(valid=False, plan=data.get("plan", "solo"), expires=expires)
             except (ValueError, TypeError):
                 pass

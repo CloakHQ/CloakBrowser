@@ -981,7 +981,8 @@ public static class License
                 ? ee.GetString() : null;
             var valid = root.TryGetProperty("valid", out var ve) && ve.ValueKind == JsonValueKind.True;
 
-            // An expired license is reported invalid even if it was cached as valid.
+            // Past its end date: it may have been renewed since, so ask the server. Offline
+            // (ignoreTtl) it is reported invalid even if it was cached as valid.
             if (!string.IsNullOrEmpty(expires))
             {
                 if (DateTimeOffset.TryParse(expires, System.Globalization.CultureInfo.InvariantCulture,
@@ -989,7 +990,7 @@ public static class License
                         out var expDt))
                 {
                     if (expDt < DateTimeOffset.UtcNow)
-                        return new LicenseInfo(false, plan, expires);
+                        return ignoreTtl ? new LicenseInfo(false, plan, expires) : null;
                 }
             }
 

@@ -6,6 +6,10 @@ Changes are tagged: **[wrapper]** for Python/JS wrapper, **[binary]** for Chromi
 
 ---
 
+## [Unreleased]
+
+- **[wrapper]** Fixed a renewed license key being refused as expired for up to 24 hours. Python, JavaScript, and .NET
+
 ## [0.8.1] — 2026-12-14
 
 - **[wrapper]** `cloakbrowser info` now checks the Windows and Office fonts on a native Windows host too, not only on Linux. A missing or partial Office font set now comes with an install hint. The Mac fonts line is shown on Linux only. Python, JavaScript, and .NET

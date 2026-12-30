@@ -925,6 +925,7 @@ function readCache(
     if (data.expires) {
       try {
         if (new Date(data.expires).getTime() < Date.now()) {
+          if (!ignoreTtl) return null; // may have been renewed since: ask the server
           return { valid: false, plan: String(data.plan ?? "solo"), expires: data.expires };
         }
       } catch {
