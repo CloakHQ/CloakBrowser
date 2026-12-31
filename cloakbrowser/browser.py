@@ -682,8 +682,8 @@ async def launch_async(  # noqa: C901
     pw = await async_playwright().start()
     try:
         browser = await pw.chromium.launch(**launch_options)
-    except Exception as exc:
-        lic = license_error_from(exc, launch_options)
+    except BaseException as exc:
+        lic = license_error_from(exc, launch_options) if isinstance(exc, Exception) else None
         try:
             await pw.stop()
         except Exception as stop_exc:
@@ -967,8 +967,8 @@ async def launch_persistent_context_async(
         context = await pw.chromium.launch_persistent_context(
             user_data_dir=os.fspath(user_data_dir), **launch_options
         )
-    except Exception as exc:
-        lic = license_error_from(exc, launch_options)
+    except BaseException as exc:
+        lic = license_error_from(exc, launch_options) if isinstance(exc, Exception) else None
         try:
             await pw.stop()
         except Exception as stop_exc:
