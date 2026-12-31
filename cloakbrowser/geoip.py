@@ -341,15 +341,16 @@ def _download_geoip_db(dest: Path) -> None:
     tmp_fd, tmp_name = tempfile.mkstemp(dir=dest.parent, suffix=".tmp")
     tmp_path = Path(tmp_name)
     try:
-        with httpx.stream(
-            "GET", GEOIP_DB_URL, follow_redirects=True, timeout=300.0,
-            **httpx_env_kwargs(GEOIP_DB_URL),
-        ) as resp:
-            resp.raise_for_status()
-            total = int(resp.headers.get("content-length", 0))
-            downloaded = 0
-            last_pct = -1
-            with open(tmp_fd, "wb") as f:
+        with os.fdopen(tmp_fd, "wb") as f:
+            tmp_fd = -1
+            with httpx.stream(
+                "GET", GEOIP_DB_URL, follow_redirects=True, timeout=300.0,
+                **httpx_env_kwargs(GEOIP_DB_URL),
+            ) as resp:
+                resp.raise_for_status()
+                total = int(resp.headers.get("content-length", 0))
+                downloaded = 0
+                last_pct = -1
                 for chunk in resp.iter_bytes(chunk_size=65_536):
                     f.write(chunk)
                     downloaded += len(chunk)
@@ -361,7 +362,9 @@ def _download_geoip_db(dest: Path) -> None:
 
         os.replace(tmp_path, dest)  # atomic overwrite (Windows-safe, unlike rename)
         logger.info("GeoIP database ready: %s", dest)
-    except Exception:
+    except BaseException:
+        if tmp_fd >= 0:
+            os.close(tmp_fd)
         tmp_path.unlink(missing_ok=True)
         raise
 
