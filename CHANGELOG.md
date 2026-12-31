@@ -9,6 +9,7 @@ Changes are tagged: **[wrapper]** for Python/JS wrapper, **[binary]** for Chromi
 ## [Unreleased]
 
 - **[wrapper]** Fixed a renewed license key being refused as expired for up to 24 hours. Python, JavaScript, and .NET
+- **[wrapper]** Playwright 1.66 is supported, and the cap moves to below 1.67: Python requires `playwright>=1.53,<1.67`; the JS `playwright-core` peer range is `>=1.53.0 <1.67.0`. .NET is unchanged. Python and JavaScript
 
 ## [0.8.1] — 2026-12-14
 
