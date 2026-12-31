@@ -29,6 +29,9 @@ const HOVER_STATES = ['visible', 'stable'];
 const INPUT_STATES = ['visible', 'enabled', 'editable'];
 const FOCUS_STATES = ['visible', 'enabled'];
 const RETRY_MS = [0, 20, 100, 100, 500];
+// How long a mistyped key may take to show up in a field that applies typed
+// text late (async or debounced state) before it counts as rejected.
+const LATE_KEY_MS = 1000;
 
 const sleepMs = (ms: number) => (ms > 0 ? sleep(ms) : Promise.resolve());
 
@@ -1107,7 +1110,13 @@ export class Human {
     await typist.key(wrong);
     await typist.rest();
     await sleepMs(randRange(cfg.mistype_delay_notice));
-    const after = await this.activeValue(frame);
+    let after = await this.activeValue(frame);
+    const deadline = Date.now() + LATE_KEY_MS;
+    while (before !== null && after === before && Date.now() < deadline) {
+      // Unchanged so far: the field may apply typed text late.
+      await sleepMs(50);
+      after = await this.activeValue(frame);
+    }
     if (before !== null && after === before) {
       // The page rejected the wrong key (mask / filter): nothing to undo.
       await sleepMs(randRange(cfg.mistype_delay_correct));

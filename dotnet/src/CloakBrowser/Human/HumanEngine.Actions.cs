@@ -562,6 +562,13 @@ internal sealed partial class HumanEngine
         await typist.RestAsync().ConfigureAwait(false);
         await Sleep(RR(cfg.MistypeDelayNotice)).ConfigureAwait(false);
         var after = await ActiveValueAsync(frame).ConfigureAwait(false);
+        long deadline = Environment.TickCount64 + LateKeyMs;
+        while (before != null && after == before && Environment.TickCount64 < deadline)
+        {
+            // Unchanged so far: the field may apply typed text late.
+            await Sleep(50).ConfigureAwait(false);
+            after = await ActiveValueAsync(frame).ConfigureAwait(false);
+        }
         if (before != null && after == before)
         {
             // The page rejected the wrong key (mask / filter): nothing to undo.
