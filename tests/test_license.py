@@ -688,6 +688,18 @@ class TestGetSessionSeats:
         with patch("cloakbrowser.license.httpx.post", return_value=resp):
             assert get_session_seats("cb_key").state == "unknown"
 
+    @pytest.mark.parametrize("payload", [None, [], "ok", 42])
+    def test_non_dict_json_body_is_unknown(self, payload):
+        with patch(
+            "cloakbrowser.license.httpx.post",
+            return_value=self._resp(payload),
+        ):
+            seats = get_session_seats("cb_key")
+
+        assert seats.state == "unknown"
+        assert seats.active is None
+        assert seats.limit is None
+
     def test_old_helper_still_returns_the_bare_count(self):
         """get_active_session_count is shipped public API — it must keep behaving."""
         with patch(
