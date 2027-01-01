@@ -897,3 +897,64 @@ class TestWelcomeCadence:
         marker.write_text("")  # pre-cadence empty marker
         assert _welcome_due(marker, pro=False) is True  # unparseable -> free re-shows
         assert _welcome_due(marker, pro=True) is False  # pro: existence = already shown
+
+
+class TestWriteProVersionMarker:
+    def test_concurrent_writes_use_unique_temp_files(self, tmp_path):
+        import os
+        import threading
+        from cloakbrowser.download import _write_pro_version_marker
+
+        barrier = threading.Barrier(2, timeout=2.0)
+        replace_lock = threading.Lock()
+        real_replace = os.replace
+        seen_srcs: list[str] = []
+        errors: list[BaseException] = []
+
+        def synchronized_replace(src, dst):
+            seen_srcs.append(str(src))
+            barrier.wait()
+            with replace_lock:
+                return real_replace(src, dst)
+
+        def worker(version: str):
+            try:
+                _write_pro_version_marker(version)
+            except BaseException as exc:
+                errors.append(exc)
+
+        with (
+            patch("cloakbrowser.download.get_cache_dir", return_value=tmp_path),
+            patch("cloakbrowser.download.get_platform_tag", return_value="linux-x64"),
+            patch("cloakbrowser.download.os.replace", side_effect=synchronized_replace),
+        ):
+            t1 = threading.Thread(target=worker, args=("146.0.0.1",))
+            t2 = threading.Thread(target=worker, args=("146.0.0.2",))
+            t1.start()
+            t2.start()
+            t1.join(timeout=5.0)
+            t2.join(timeout=5.0)
+
+        assert errors == []
+        assert len(seen_srcs) == 2
+        assert seen_srcs[0] != seen_srcs[1]
+        marker = tmp_path / "latest_pro_version_linux-x64"
+        assert marker.read_text() in {"146.0.0.1", "146.0.0.2"}
+        assert list(tmp_path.glob("*.tmp")) == []
+
+    def test_cleans_up_temp_file_on_replace_failure(self, tmp_path):
+        from cloakbrowser.download import _write_pro_version_marker
+
+        with (
+            patch("cloakbrowser.download.get_cache_dir", return_value=tmp_path),
+            patch("cloakbrowser.download.get_platform_tag", return_value="linux-x64"),
+            patch(
+                "cloakbrowser.download.os.replace",
+                side_effect=OSError("simulated replace failure"),
+            ),
+            pytest.raises(OSError, match="simulated replace failure"),
+        ):
+            _write_pro_version_marker("146.0.0.1")
+
+        assert list(tmp_path.glob("*.tmp")) == []
+
