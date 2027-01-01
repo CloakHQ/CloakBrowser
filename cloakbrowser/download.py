@@ -1062,9 +1062,17 @@ def _write_pro_version_marker(
         else "latest_pro_version"
     )
     marker = cache_dir / f"{marker_prefix}_{get_platform_tag()}"
-    tmp = marker.with_suffix(".tmp")
-    tmp.write_text(version)
-    os.replace(str(tmp), str(marker))
+    fd, tmp_name = tempfile.mkstemp(
+        dir=cache_dir, prefix=f".{marker.name}.", suffix=".tmp"
+    )
+    tmp = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(version)
+        os.replace(str(tmp), str(marker))
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
 
 
 _wrapper_update_checked = False
