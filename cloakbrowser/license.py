@@ -694,6 +694,12 @@ def get_session_seats(license_key: str) -> SessionSeats:
         logger.debug("Session count body unparseable: %s", e)
         return SessionSeats(state="unknown")
 
+    if not isinstance(body, dict):
+        logger.debug(
+            "Session count body is not a JSON object: %s", type(body).__name__
+        )
+        return SessionSeats(state="unknown")
+
     active = body.get("active")
     if not isinstance(active, int) or isinstance(active, bool):
         # 200 with active=null is the server saying "up, your key is fine, but I
