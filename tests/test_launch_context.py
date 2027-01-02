@@ -460,6 +460,32 @@ async def test_async_cancellation_closes_browser(mock_launch_async, _mock_bin):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("fn_name", ["launch_async", "launch_persistent_context_async"])
+async def test_async_launch_cancellation_stops_playwright(fn_name, tmp_path):
+    """asyncio.CancelledError during Chromium launch still stops Playwright."""
+    import asyncio
+    import cloakbrowser.browser as b
+
+    pw = AsyncMock()
+    pw.chromium.launch = AsyncMock(side_effect=asyncio.CancelledError())
+    pw.chromium.launch_persistent_context = AsyncMock(side_effect=asyncio.CancelledError())
+
+    pw_cm = MagicMock()
+    pw_cm.start = AsyncMock(return_value=pw)
+
+    args = (tmp_path,) if "persistent" in fn_name else ()
+    with (
+        patch("playwright.async_api.async_playwright", return_value=pw_cm),
+        patch.object(b, "build_launch_options", return_value={"executable_path": "/fake/chrome", "args": []}),
+        patch.object(b, "seed_widevine_hint"),
+    ):
+        with pytest.raises(asyncio.CancelledError):
+            await getattr(b, fn_name)(*args)
+
+    pw.stop.assert_awaited_once()
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("fn_name", ["launch_context_async", "launch_persistent_context_async"])
 @pytest.mark.parametrize("kwargs", [{"viewport": {"width": 800, "height": 600}}, {"no_viewport": False}])
 async def test_async_launchers_reject_viewport_size(fn_name, kwargs):

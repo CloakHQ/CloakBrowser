@@ -225,11 +225,9 @@ describe("validateLicense", () => {
     expect(globalThis.fetch).toHaveBeenCalledOnce();
   });
 
-  it("expired license rejected from cache", async () => {
-    const cachePath = path.join(tmpDir, ".license_cache");
-    const keySha = crypto.createHash("sha256").update("test-key").digest("hex");
+  const writeExpiredCache = () =>
     fs.writeFileSync(
-      cachePath,
+      path.join(tmpDir, ".license_cache"),
       JSON.stringify({
         key_sha256: keySha,
         valid: true,
@@ -239,7 +237,38 @@ describe("validateLicense", () => {
       })
     );
 
+  it("expired cache asks the server and sees a renewal", async () => {
+    writeExpiredCache();
+    vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true,
+      json: async () => ({ valid: true, plan: "solo", expires: "2099-12-31T00:00:00+00:00" }),
+    } as Response);
+
     const result = await validateLicense("test-key");
+    expect(globalThis.fetch).toHaveBeenCalledOnce();
+    expect(result!.valid).toBe(true);
+    const cached = JSON.parse(fs.readFileSync(path.join(tmpDir, ".license_cache"), "utf-8"));
+    expect(cached.expires).toBe("2099-12-31T00:00:00+00:00");
+  });
+
+  it("expired cache stays invalid when the server says so", async () => {
+    writeExpiredCache();
+    vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true,
+      json: async () => ({ valid: false, plan: "solo", expires: "2020-01-01T00:00:00+00:00" }),
+    } as Response);
+
+    const result = await validateLicense("test-key");
+    expect(globalThis.fetch).toHaveBeenCalledOnce();
+    expect(result!.valid).toBe(false);
+  });
+
+  it("expired cache stays invalid when the server is unreachable", async () => {
+    writeExpiredCache();
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("timeout"));
+
+    const result = await validateLicense("test-key");
+    expect(globalThis.fetch).toHaveBeenCalledOnce();
     expect(result).not.toBeNull();
     expect(result!.valid).toBe(false);
   });

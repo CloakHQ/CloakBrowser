@@ -176,14 +176,51 @@ public class LicenseTests : IDisposable
         Assert.Equal("solo", info!.Plan);
     }
 
+    private void WriteCacheExpiring(int days) =>
+        WriteCache("k", valid: true, plan: "solo",
+            expires: DateTimeOffset.UtcNow.AddDays(days).ToString("o"), validatedAt: Now());
+
     [Fact]
-    public void ExpiredLicense_rejected_from_cache()
+    public void ExpiredCache_asks_server_and_sees_renewal()
     {
-        var pastIso = DateTimeOffset.UtcNow.AddDays(-1).ToString("o");
-        WriteCache("k", valid: true, plan: "solo", expires: pastIso, validatedAt: Now());
-        var info = License.ValidateLicense("k");
-        Assert.NotNull(info);
-        Assert.False(info!.Valid);
+        WriteCacheExpiring(-1);
+        var handler = new SessionCountHandler(
+            "{\"valid\":true,\"plan\":\"solo\",\"expires\":\"2099-12-31T00:00:00Z\"}");
+        WithSessionCountHttp(handler, () => Assert.True(License.ValidateLicense("k")!.Valid));
+        Assert.Equal(1, handler.Calls);
+        Assert.Contains("2099-12-31T00:00:00Z", File.ReadAllText(Path.Combine(_tmp, ".license_cache")));
+    }
+
+    [Fact]
+    public void ExpiredCache_server_says_invalid()
+    {
+        WriteCacheExpiring(-1);
+        var handler = new SessionCountHandler("{\"valid\":false,\"plan\":\"solo\",\"expires\":null}");
+        WithSessionCountHttp(handler, () => Assert.False(License.ValidateLicense("k")!.Valid));
+        Assert.Equal(1, handler.Calls);
+    }
+
+    [Fact]
+    public void ExpiredCache_server_unreachable_stays_invalid()
+    {
+        WriteCacheExpiring(-1);
+        var handler = new SessionCountHandler("", HttpStatusCode.ServiceUnavailable);
+        WithSessionCountHttp(handler, () =>
+        {
+            var info = License.ValidateLicense("k");
+            Assert.NotNull(info);
+            Assert.False(info!.Valid);
+        });
+        Assert.Equal(1, handler.Calls);
+    }
+
+    [Fact]
+    public void FutureExpiry_cache_skips_server()
+    {
+        WriteCacheExpiring(1);
+        var handler = new SessionCountHandler("{\"valid\":false}");
+        WithSessionCountHttp(handler, () => Assert.True(License.ValidateLicense("k")!.Valid));
+        Assert.Equal(0, handler.Calls);
     }
 
     [Fact]

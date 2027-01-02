@@ -365,7 +365,7 @@ var page = await ctx.NewPageAsync();
 | `NoViewport` | `bool` | `false` | no effect: there is never an emulated viewport, the page follows the window. For a custom size pass `Args = new List<string> { "--window-size=W,H" }` |
 | `ColorScheme` | `string` | - | `light` / `dark` |
 | `LicenseKey` | `string` | `null` | License key, free or paid (or `CLOAKBROWSER_LICENSE_KEY` env / `~/.cloakbrowser/license.key`) |
-| `BrowserVersion` | `string` | `null` | Pin an exact Chromium version (e.g. `"158.0.8127.36.1"`). Also reads from `CLOAKBROWSER_VERSION` env var. Paid Pro key only. |
+| `BrowserVersion` | `string` | `null` | Pin an exact Chromium version (e.g. `"159.0.8154.58.1"`). Also reads from `CLOAKBROWSER_VERSION` env var. Paid Pro key only. |
 | `ReleaseChannel` | `string` | `null` (`stable`) | Set to `"preview"` to opt into the Pro Preview binary channel. Also reads from `CLOAKBROWSER_RELEASE_CHANNEL`. |
 
 ### CloakBrowser Pro
@@ -414,7 +414,7 @@ Pin an exact Chromium version without downgrading the wrapper — paid Pro key o
 await using var browser = await CloakLauncher.LaunchAsync(new LaunchOptions
 {
     LicenseKey = "cb_xxxxxxxx",
-    BrowserVersion = "158.0.8127.36.1",
+    BrowserVersion = "159.0.8154.58.1",
 });
 ```
 
@@ -638,7 +638,7 @@ Same set as the Python wrapper:
 | `CLOAKBROWSER_BINARY_PATH` | Use a local binary, skip download |
 | `CLOAKBROWSER_CACHE_DIR` | Override the cache directory |
 | `CLOAKBROWSER_AUTO_UPDATE` | Set to `false` to keep the cached build and skip update checks |
-| `CLOAKBROWSER_VERSION` | Pin to an exact Chromium version for rollback (e.g. `158.0.8127.36.1`). Paid Pro key only |
+| `CLOAKBROWSER_VERSION` | Pin to an exact Chromium version for rollback (e.g. `159.0.8154.58.1`). Paid Pro key only |
 | `CLOAKBROWSER_RELEASE_CHANNEL` | Set to `preview` to opt into the Pro Preview binary channel (default: `stable`) |
 | `CLOAKBROWSER_GEOIP_TIMEOUT_SECONDS` | GeoIP HTTP timeout |
 

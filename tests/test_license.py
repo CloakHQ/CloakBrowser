@@ -182,38 +182,58 @@ class TestValidateLicense:
         expected_sha = hashlib.sha256(b"secret-key-123").hexdigest()
         assert expected_sha in content
 
-    def test_expired_license_rejected_from_cache(self, tmp_path):
-        cache_path = tmp_path / ".license_cache"
-        key_sha = hashlib.sha256(b"test-key").hexdigest()
-        cache_path.write_text(json.dumps({
-            "key_sha256": key_sha,
+    @staticmethod
+    def _write_cache(tmp_path, expires):
+        (tmp_path / ".license_cache").write_text(json.dumps({
+            "key_sha256": hashlib.sha256(b"test-key").hexdigest(),
             "valid": True,
             "plan": "solo",
-            "expires": "2020-01-01T00:00:00+00:00",
+            "expires": expires,
             "validated_at": time.time(),
         }))
 
-        with patch("cloakbrowser.license.get_cache_dir", return_value=tmp_path):
-            result = validate_license("test-key")
+    # The date-only form is a naive datetime once parsed.
+    @pytest.mark.parametrize("expires", ["2020-01-01T00:00:00+00:00", "2020-01-01"])
+    def test_expired_cache_asks_server_and_sees_renewal(self, tmp_path, expires):
+        self._write_cache(tmp_path, expires)
+        mock_resp = MagicMock()
+        mock_resp.json.return_value = {
+            "valid": True, "plan": "solo", "expires": "2099-12-31T00:00:00+00:00",
+        }
 
-        assert result is not None
+        with patch("cloakbrowser.license.get_cache_dir", return_value=tmp_path):
+            with patch("cloakbrowser.license.httpx.post", return_value=mock_resp) as mock_post:
+                result = validate_license("test-key")
+
+        mock_post.assert_called_once()
+        assert result.valid is True
+        cached = json.loads((tmp_path / ".license_cache").read_text())
+        assert cached["expires"] == "2099-12-31T00:00:00+00:00"
+
+    def test_expired_cache_server_says_invalid(self, tmp_path):
+        self._write_cache(tmp_path, "2020-01-01T00:00:00+00:00")
+        mock_resp = MagicMock()
+        mock_resp.json.return_value = {
+            "valid": False, "plan": "solo", "expires": "2020-01-01T00:00:00+00:00",
+        }
+
+        with patch("cloakbrowser.license.get_cache_dir", return_value=tmp_path):
+            with patch("cloakbrowser.license.httpx.post", return_value=mock_resp) as mock_post:
+                result = validate_license("test-key")
+
+        mock_post.assert_called_once()
         assert result.valid is False
 
-    def test_expired_license_naive_date_rejected(self, tmp_path):
-        """Date-only string (naive datetime) should also be detected as expired."""
-        cache_path = tmp_path / ".license_cache"
-        key_sha = hashlib.sha256(b"test-key").hexdigest()
-        cache_path.write_text(json.dumps({
-            "key_sha256": key_sha,
-            "valid": True,
-            "plan": "solo",
-            "expires": "2020-01-01",
-            "validated_at": time.time(),
-        }))
+    @pytest.mark.parametrize("expires", ["2020-01-01T00:00:00+00:00", "2020-01-01"])
+    def test_expired_cache_server_unreachable_stays_invalid(self, tmp_path, expires):
+        """An ended key must not start working offline."""
+        self._write_cache(tmp_path, expires)
 
         with patch("cloakbrowser.license.get_cache_dir", return_value=tmp_path):
-            result = validate_license("test-key")
+            with patch("cloakbrowser.license.httpx.post", side_effect=Exception("timeout")) as mock_post:
+                result = validate_license("test-key")
 
+        mock_post.assert_called_once()
         assert result is not None
         assert result.valid is False
 

@@ -116,7 +116,7 @@ public static class License
     // LICENSE_EXIT_MESSAGES.
     private static readonly Dictionary<int, string> LicenseExitMessages = new()
     {
-        [76] = "CloakBrowser Pro: session limit reached for your plan. Close another running session or upgrade your plan. Always close with await browser.CloseAsync() (e.g. in a finally block). A session that crashed or was killed frees its seat automatically within 4 min (free/trial/solo), 15 min (team) or 30 min (business/scale).",
+        [76] = "CloakBrowser Pro: session limit reached for your plan. Close another running session or upgrade your plan. Always close with await browser.CloseAsync() (e.g. in a finally block). A session that crashed or was killed frees its seat automatically within 4 min (free/trial/solo), 15 min (team) or 30 min (business/scale). Need it sooner? Release your seats at https://portal.cloakbrowser.dev",
         [77] = "CloakBrowser Pro: license key is invalid, expired, or missing. Check CLOAKBROWSER_LICENSE_KEY.",
         [78] = "CloakBrowser Pro: couldn't verify your license (license server unreachable or a connection problem). Behind a proxy or without direct internet access? Pass the proxy in LaunchOptions.Proxy (proxy environment variables aren't used for this check) and see https://github.com/CloakHQ/cloakbrowser#license-check-fails-behind-a-proxy-exit-code-78",
         [79] = "CloakBrowser Pro: local configuration problem. Either ~/.cloakbrowser is not writable, or the --license-route value is invalid (use auto, direct, or proxy with a proxy set).",
@@ -981,7 +981,8 @@ public static class License
                 ? ee.GetString() : null;
             var valid = root.TryGetProperty("valid", out var ve) && ve.ValueKind == JsonValueKind.True;
 
-            // An expired license is reported invalid even if it was cached as valid.
+            // Past its end date: it may have been renewed since, so ask the server. Offline
+            // (ignoreTtl) it is reported invalid even if it was cached as valid.
             if (!string.IsNullOrEmpty(expires))
             {
                 if (DateTimeOffset.TryParse(expires, System.Globalization.CultureInfo.InvariantCulture,
@@ -989,7 +990,7 @@ public static class License
                         out var expDt))
                 {
                     if (expDt < DateTimeOffset.UtcNow)
-                        return new LicenseInfo(false, plan, expires);
+                        return ignoreTtl ? new LicenseInfo(false, plan, expires) : null;
                 }
             }
 

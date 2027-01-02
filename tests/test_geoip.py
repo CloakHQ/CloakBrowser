@@ -454,3 +454,39 @@ def test_ensure_db_downloads_once_under_concurrency(tmp_path):
 
     assert len(calls) == 1  # only one thread actually downloaded
     assert all(r == dest for r in results)
+
+
+def test_download_geoip_db_closes_temp_fd_and_cleans_up_on_http_error(tmp_path):
+    """HTTP failure before writing must still close the temp fd and remove the .tmp file."""
+    import os
+    import tempfile
+    from pathlib import Path
+    from cloakbrowser import geoip
+
+    dest = tmp_path / "GeoLite2-City.mmdb"
+    opened = []
+    real_mkstemp = tempfile.mkstemp
+
+    def tracking_mkstemp(*args, **kwargs):
+        fd, name = real_mkstemp(*args, **kwargs)
+        opened.append((fd, Path(name)))
+        return fd, name
+
+    with (
+        patch.object(geoip.tempfile, "mkstemp", side_effect=tracking_mkstemp),
+        patch("httpx.stream", side_effect=RuntimeError("connect failed")),
+    ):
+        with pytest.raises(RuntimeError, match="connect failed"):
+            geoip._download_geoip_db(dest)
+
+    assert len(opened) == 1
+    fd, tmp_file = opened[0]
+    try:
+        with pytest.raises(OSError):
+            os.fstat(fd)
+    finally:
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+    assert not tmp_file.exists()
