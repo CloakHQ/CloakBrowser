@@ -490,3 +490,65 @@ def test_download_geoip_db_closes_temp_fd_and_cleans_up_on_http_error(tmp_path):
         except OSError:
             pass
     assert not tmp_file.exists()
+
+
+# ---------------------------------------------------------------------------
+# Timeout parsing and Content-Length resilience
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("raw_value", ["-5", "-0.1", "nan", "inf", "abc"])
+def test_get_geoip_timeout_seconds_rejects_invalid_and_negative_values(
+    monkeypatch, caplog, raw_value
+):
+    """Negative and non-finite timeouts must warn and fall back to the default."""
+    from cloakbrowser.geoip import _get_geoip_timeout_seconds
+
+    monkeypatch.setenv("CLOAKBROWSER_GEOIP_TIMEOUT_SECONDS", raw_value)
+    with caplog.at_level("WARNING", logger="cloakbrowser"):
+        timeout = _get_geoip_timeout_seconds()
+
+    assert timeout == DEFAULT_GEOIP_TIMEOUT_SECONDS
+    assert "Invalid CLOAKBROWSER_GEOIP_TIMEOUT_SECONDS" in caplog.text
+
+
+def test_get_geoip_timeout_seconds_preserves_zero_and_positive_values(monkeypatch):
+    """Zero explicitly disables the overall deadline; positive values pass through."""
+    from cloakbrowser.geoip import _get_geoip_timeout_seconds
+
+    monkeypatch.setenv("CLOAKBROWSER_GEOIP_TIMEOUT_SECONDS", "0")
+    assert _get_geoip_timeout_seconds() == 0.0
+
+    monkeypatch.setenv("CLOAKBROWSER_GEOIP_TIMEOUT_SECONDS", "7.5")
+    assert _get_geoip_timeout_seconds() == 7.5
+
+
+@pytest.mark.parametrize("content_length", ["", "invalid", "100, 100", "-1"])
+def test_download_geoip_db_tolerates_malformed_content_length(tmp_path, content_length):
+    """Non-numeric or negative Content-Length headers must not abort the download."""
+    from cloakbrowser import geoip
+
+    dest = tmp_path / "GeoLite2-City.mmdb"
+
+    def fake_stream(*_a, **_k):
+        class _Resp:
+            headers = {"content-length": content_length}
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def raise_for_status(self):
+                pass
+
+            def iter_bytes(self, chunk_size=0):
+                yield b"geoip-db-bytes"
+
+        return _Resp()
+
+    with patch("httpx.stream", fake_stream):
+        geoip._download_geoip_db(dest)
+
+    assert dest.read_bytes() == b"geoip-db-bytes"
