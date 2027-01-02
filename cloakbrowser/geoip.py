@@ -219,7 +219,7 @@ def _get_geoip_timeout_seconds() -> float:
         timeout = float(raw)
     except ValueError:
         timeout = float("nan")
-    if not math.isfinite(timeout):
+    if not math.isfinite(timeout) or timeout < 0:
         logger.warning(
             "Invalid %s=%r; using %.1fs",
             GEOIP_TIMEOUT_ENV,
@@ -227,7 +227,7 @@ def _get_geoip_timeout_seconds() -> float:
             DEFAULT_GEOIP_TIMEOUT_SECONDS,
         )
         return DEFAULT_GEOIP_TIMEOUT_SECONDS
-    return max(timeout, 0.0)
+    return timeout
 
 
 def _deadline_from_timeout(timeout: float) -> float | None:
@@ -348,7 +348,12 @@ def _download_geoip_db(dest: Path) -> None:
                 **httpx_env_kwargs(GEOIP_DB_URL),
             ) as resp:
                 resp.raise_for_status()
-                total = int(resp.headers.get("content-length", 0))
+                try:
+                    total = int(resp.headers.get("content-length", 0))
+                except (TypeError, ValueError):
+                    total = 0
+                if total < 0:
+                    total = 0
                 downloaded = 0
                 last_pct = -1
                 for chunk in resp.iter_bytes(chunk_size=65_536):
